@@ -1,0 +1,43 @@
+name: LaFS Publication Dry Run
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Journal Automation run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download review
+        uses: actions/download-artifact@v5
+        with:
+          name: lafs-column-review
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: review
+      - name: Download preview
+        uses: actions/download-artifact@v5
+        with:
+          name: lafs-journal-preview
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: preview
+      - name: Install dependencies
+        run: python3 -m pip install beautifulsoup4
+      - name: Build candidate only
+        run: python3 scripts/stage_publication.py --root . --preview preview --review review --output candidate --approved > publication-result.json
+      - name: Save candidate and report
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-publication-dry-run
+          path: |
+            candidate/
+            publication-result.json
+          retention-days: 7
