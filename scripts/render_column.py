@@ -47,7 +47,7 @@ def verified_statistics_url(stats):
         return None
     return expected
 
-p=argparse.ArgumentParser(); p.add_argument('--article',default='article.json'); p.add_argument('--report',default='quality-report.json'); p.add_argument('--output',default='journal-preview'); args=p.parse_args()
+p=argparse.ArgumentParser(); p.add_argument('--article',default='article.json'); p.add_argument('--report',default='quality-report.json'); p.add_argument('--output',default='journal-preview'); p.add_argument('--no-external-photos',action='store_true'); args=p.parse_args()
 root=Path.cwd(); out=Path(args.output)
 a=json.loads(Path(args.article).read_text()); report=json.loads(Path(args.report).read_text())
 if report.get('automatic_checks_passed') is not True or report.get('title')!=a['title']: raise SystemExit('Quality gate not passed')
@@ -172,7 +172,9 @@ used_photos = {x.get('photo_source') for k in ('generated','published') for x in
 photo_topics=[('採用','office job interview'),('広告','marketing team meeting'),('SNS','social media smartphone'),('顧客','business customer meeting'),('見込み客','business meeting'),('ナーチャリング','business meeting'),('マーケティング','business meeting'),('分析','business data analysis'),('ブランド','design studio meeting'),('Web','website design office'),('価格','business planning meeting'),('コンテンツ','content production office')]
 query=next((q for word,q in photo_topics if word.lower() in (a['title']+' '+a['category']).lower()),None)
 media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable", "media_version": "STEP36E", "photo_rejections": {}}
-if query and headings:
+if args.no_external_photos:
+    media_report['photo_status']='disabled for repaired preview'
+elif query and headings:
     media_report["photo_status"] = "no eligible result"
     try:
         params={'action':'query','generator':'search','gsrsearch':query+' filetype:bitmap','gsrnamespace':6,'gsrlimit':12,'prop':'imageinfo','iiprop':'url|extmetadata|mime','iiurlwidth':1000,'format':'json'}
