@@ -363,7 +363,7 @@ if kind == "flow":
     save_json("research.json", research)
     print("Selected official announcement:", primary["title"], primary["date_iso"])
 if kind == "stock":
-    topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization"]
+    topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization", "Digital adoption in Japan"]
     topic = os.getenv("JOURNAL_TOPIC") or choose_topic(topics, ledger)
     rules += "\nRequired focus: " + topic + ". Avoid generic data-driven analysis."
 rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式情報を最低1件引用し、発表日と実務への影響を明記する。stockの場合は長期的に有効な実践方法を中心にする。"
@@ -379,6 +379,29 @@ if kind == "flow":
 rules += "\n数値例が有用な場合はchartにのみ構造化数値を入れ、対応するH2本文に独立行 [[LAFS_CHART]] を1回置く。数値例の列挙はシステムが挿入するので重複記載しない。仮定値を実績や統計と混同しない。不要ならchart=nullとしマーカーも置かない。"
 if primary:
     rules += "\nUse only the selected official announcement as the main subject. Include its exact product or feature name in the title and first section. Do not substitute generic marketing advice. Required JSON field: news_anchor (a short exact product or feature name copied from the source text, not a generic term). The same news_anchor must appear verbatim in title and opening section. Include the selected source URL in sources and its date in the opening section."
+# Fetch contextual statistics before drafting, not after rendering.
+statistics = {"status": "not applicable"}
+indicator_map = {
+    "Digital adoption in Japan": ("IT.NET.USER.ZS", "日本のインターネット利用者割合", "日本の人口", "World Bank / ITU"),
+    "Recruitment marketing": ("SL.UEM.TOTL.ZS", "日本の失業率（ILOモデル推計）", "日本の労働力人口", "World Bank / ILO")
+}
+if kind == "stock" and topic in indicator_map:
+    indicator, label, population, provider = indicator_map[topic]
+    try:
+        endpoint = f"https://api.worldbank.org/v2/country/JPN/indicator/{indicator}?format=json&per_page=30"
+        req = urllib.request.Request(endpoint, headers={"User-Agent": "LaFS-Journal/1.0"})
+        with urllib.request.urlopen(req, timeout=20) as response:
+            payload = json.loads(response.read(2000000))
+        rows = sorted({int(x["date"]): round(float(x["value"]), 1) for x in payload[1] if x.get("countryiso3code") == "JPN" and x.get("indicator", {}).get("id") == indicator and x.get("value") is not None and 0 <= float(x["value"]) <= 100 and int(x["date"]) <= today.year}.items())[-5:]
+        if len(rows) < 2:
+            raise ValueError("Insufficient observations")
+        statistics = {"status": "available", "indicator": indicator, "title": label, "population": population, "provider": provider, "unit": "%", "rows": rows, "url": f"https://data.worldbank.org/indicator/{indicator}?locations=JP", "retrieved": today.isoformat()}
+        rules += "\n参考統計は記事の背景情報としてのみ扱う。数値と出典はシステムが別枠に掲載するため本文に転記しない。失業率は採用難易度やSNS採用効果の直接的な指標ではない。インターネット利用率はSNS利用率ではない。因果関係を断定しない。"
+    except Exception as exc:
+        statistics = {"status": "unavailable", "reason": type(exc).__name__}
+research["official_statistics"] = statistics
+save_json("research.json", research)
+
 context = json.dumps(research, ensure_ascii=False)
 
 def chart_valid(chart, body):

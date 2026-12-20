@@ -145,7 +145,7 @@ history = json.loads(history_path.read_text()) if history_path.exists() else {}
 used_photos = {x.get('photo_source') for k in ('generated','published') for x in history.get(k, []) if x.get('photo_source')}
 photo_topics=[('採用','office job interview'),('広告','marketing team meeting'),('SNS','social media smartphone'),('顧客','business customer meeting'),('見込み客','business meeting'),('ナーチャリング','business meeting'),('マーケティング','business meeting'),('分析','business data analysis'),('ブランド','design studio meeting'),('Web','website design office'),('価格','business planning meeting'),('コンテンツ','content production office')]
 query=next((q for word,q in photo_topics if word.lower() in (a['title']+' '+a['category']).lower()),None)
-media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable", "media_version": "STEP36", "photo_rejections": {}}
+media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable", "media_version": "STEP36C", "photo_rejections": {}}
 if query and headings:
     media_report["photo_status"] = "no eligible result"
     try:
@@ -182,22 +182,21 @@ if query and headings:
         else: print('No eligible photo')
     except Exception as exc: media_report['photo_status']=str(type(exc).__name__); print('Photo unavailable:',type(exc).__name__)
 
-# World Bank indicator IT.NET.USER.ZS: individuals using the Internet (% of population).
-# Use only for explicitly digital reach topics, never as evidence of campaign results.
-if headings and any(word in a['title'] for word in ('インターネット利用','デジタル普及','オンライン普及')):
-    media_report['statistics_status']='attempted'
-    try:
-        source='https://data.worldbank.org/indicator/IT.NET.USER.ZS?locations=JP'
-        endpoint='https://api.worldbank.org/v2/country/JPN/indicator/IT.NET.USER.ZS?format=json&per_page=20'
-        result=get_json(endpoint)
-        rows=sorted([(int(x['date']),float(x['value'])) for x in result[1] if x.get('value') is not None and x.get('indicator',{}).get('id')=='IT.NET.USER.ZS' and x.get('countryiso3code')=='JPN' and 0<=float(x['value'])<=100])[-5:]
-        if len(rows)<2: raise ValueError('Insufficient data')
-        f=panel('参考データ：日本のインターネット利用者割合')
-        note=s.new_tag('p'); note.string='対象：日本の人口。インターネット利用者の割合（%）。広告効果やSNS利用率を示すものではありません。'; f.append(note)
+# Render only the pre-generation source data; never invent observations.
+try:
+    stats=json.loads(Path('research.json').read_text(encoding='utf-8')).get('official_statistics', {})
+    media_report['statistics_status']=stats.get('status','not applicable')
+    if headings and stats.get('status')=='available':
+        indicator=stats['indicator']; rows=stats['rows']
+        if indicator not in ('IT.NET.USER.ZS','SL.UEM.TOTL.ZS') or stats['url'] != f'https://data.worldbank.org/indicator/{indicator}?locations=JP' or not 2<=len(rows)<=5 or not all(type(y) is int and type(v) in (int,float) and 0<=v<=100 for y,v in rows): raise ValueError('Invalid statistics')
+        f=panel('参考統計：'+stats['title'])
+        note=s.new_tag('p'); note.string='対象：'+stats['population']+'。単位：%。施策の成果や因果関係を示すものではありません。'; f.append(note)
         for year,value in rows:
             row=s.new_tag('div'); row['class']='journal-chart-row'; t=s.new_tag('p'); t.string=f'{year}年：{value:.1f}%'; row.append(t); bar=s.new_tag('div'); bar['class']='journal-bar'; bar['style']=f'width:{value:.3f}%'; row.append(bar); f.append(row)
-        note=s.new_tag('p'); note.string='出典：World Bank / ITU、取得日 '+datetime.now(timezone.utc).date().isoformat()+'。小数第1位に丸めて表示。 '; link=s.new_tag('a',href=source); link.string='元データ'; note.append(link); f.append(note); after_section(headings[0].get_text(),f); media_report['statistics_status']='added'; media_report['statistics_source']=source; media_report['statistics_values']=rows; print('Official statistics added')
-    except Exception as exc: media_report['statistics_status']=type(exc).__name__; print('Statistics unavailable:',type(exc).__name__)
+        note=s.new_tag('p'); note.string='出典：'+stats['provider']+'、取得日 '+stats['retrieved']+'。小数第1位に丸めて表示。 '; link=s.new_tag('a',href=stats['url']); link.string='元データ'; note.append(link); f.append(note); after_section(headings[0].get_text(),f)
+        media_report.update(statistics_status='added',statistics_source=stats['url'],statistics_values=rows)
+except Exception as exc:
+    media_report['statistics_status']=type(exc).__name__
 (out/'media-report.json').write_text(json.dumps(media_report,ensure_ascii=False,indent=2),encoding='utf-8')
 
 if a.get('sources'):
