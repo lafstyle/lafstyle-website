@@ -379,7 +379,7 @@ rules += """
 """
 
 if kind == "flow":
-    rules += "\n最新の公式発表を記事の主題とし、タイトルに具体的な製品名・変更点を含める。冒頭で発表日（YYYY-MM-DD）、発表主体、変更内容を説明し、従来との差、対象者、利用条件、実務への影響、今すぐ行う手順を中心に構成する。一般論は補足に限定。未確認の提供地域・料金・開始日は断定しない。"
+    rules += "\n最新の公式発表を記事の主題とし、タイトルに具体的な製品名・変更点を含める。冒頭で公式資料の公開日（YYYY-MM-DDまたはYYYY年M月D日）、発表主体、変更内容を説明し、従来との差、対象者、利用条件、実務への影響、今すぐ行う手順を中心に構成する。一般論は補足に限定。未確認の提供地域・料金・開始日は断定しない。対談・解説・事例紹介は新機能やアップデートと混同せず、資料の性質に即して記述する。"
 rules += "\n数値例が有用な場合はchartにのみ構造化数値を入れ、対応するH2本文に独立行 [[LAFS_CHART]] を1回置く。数値例の列挙はシステムが挿入するので重複記載しない。仮定値を実績や統計と混同しない。不要ならchart=nullとしマーカーも置かない。"
 if primary:
     rules += "\nUse only the selected official announcement as the main subject. Include its exact product or feature name in the title and first section. Do not substitute generic marketing advice. Required JSON field: news_anchor (a short exact product or feature name copied from the source text, not a generic term). The same news_anchor must appear verbatim in title and opening section. Include the selected source URL in sources and its date in the opening section."
@@ -462,6 +462,22 @@ def verified_statistics_url(stats):
         return None
     return expected
 
+def contains_source_date(text, date_iso):
+    try:
+        expected = datetime.strptime(date_iso, "%Y-%m-%d").date()
+    except (ValueError, TypeError):
+        return False
+    pattern = r"(?<!\d)([0-9]{4})(?:-([0-9]{1,2})-([0-9]{1,2})(?!\d)|年\s*([0-9]{1,2})月\s*([0-9]{1,2})日)"
+    for m in re.finditer(pattern, text):
+        y, im, iday, jm, jday = m.groups()
+        try:
+            actual = datetime(int(y), int(im or jm), int(iday or jday)).date()
+        except ValueError:
+            continue
+        if actual == expected:
+            return True
+    return False
+
 def validate(article):
     errors = []
 
@@ -538,12 +554,12 @@ def validate(article):
         evidence = primary["title"] + " " + primary["primary_text"]
         if not isinstance(anchor, str) or not 3 <= len(anchor.strip()) <= 100 or anchor.casefold() not in evidence.casefold() or anchor.casefold() not in title.casefold() or anchor.casefold() not in opening.casefold() or anchor.casefold().strip() in {"google", "meta", "microsoft", "ai", "marketing", "sns", "google analytics"}:
             errors.append("Use a specific source-grounded feature name in title and opening section (news_anchor)")
-        if primary["url"] not in sources or primary["date_iso"] not in opening:
+        if primary["url"] not in sources or not contains_source_date(opening, primary["date_iso"]):
             errors.append("Selected announcement URL and date required in sources and opening respectively")
         if not sources:
             errors.append("Flow article requires official source")
-        elif not any(x.get("date_iso") and x["date_iso"] in body for x in articles if x["url"] in sources):
-            errors.append("Include cited official announcement date in YYYY-MM-DD format")
+        elif not any(x.get("date_iso") and contains_source_date(body, x["date_iso"]) for x in articles if x["url"] in sources):
+            errors.append("Include the correct cited official source date (YYYY-MM-DD or Japanese date)")
     headings = re.findall(r"(?m)^## +(.+)$", body)
     takeaways = article.get("takeaways")
     if not isinstance(takeaways, list) or len(takeaways) != 3 or not all(isinstance(x, str) and 0 < len(x) <= 120 for x in takeaways):
