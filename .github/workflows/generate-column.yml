@@ -7,12 +7,12 @@ permissions:
   contents: read
 
 jobs:
-  generate-column:
+  test-search:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 5
 
     steps:
-      - name: Generate LaFS Journal draft
+      - name: Test Google Search grounding
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
@@ -20,41 +20,36 @@ jobs:
           import json
 
           prompt = """
-          あなたはLaFS（ラフス）のマーケティング専門ライターです。
+          Google検索を使用して、直近30日間に発表された
+          マーケティング関連の公式情報を3件調査してください。
 
-          テーマ：
-          マーケティング施策を成果につなげるための戦略設計
+          対象：
+          ・Google広告
+          ・Meta広告
+          ・Instagram
+          ・SEO
+          ・AI検索
+          ・デジタルマーケティング
 
-          記事制作条件：
-          ・日本語で2000〜3500文字
-          ・経営者、広報、マーケティング担当者向け
-          ・業種や業界を限定しない
-          ・専門性と分かりやすさを両立する
-          ・具体的な実践方法を盛り込む
-          ・一般論だけで終わらせない
-          ・架空の実績や統計を使用しない
-          ・確認できない最新情報を断定しない
-          ・過度な宣伝を避ける
-          ・検索意図を意識した見出し構成にする
-          ・LaFSの累計支援先は100以上と表記する
-          ・最後に自然な無料相談への導線を設ける
+          各情報について以下を日本語で回答してください。
+          1. 発表内容
+          2. 発表日
+          3. マーケティング実務への影響
+          4. 公式情報源
 
-          出力形式：
-          記事タイトル
-          メタディスクリプション
-          記事本文
-          要点のまとめ
-
-          Markdown形式で出力してください。
+          確認できない情報は記載しないでください。
           """
 
           payload = {
               "contents": [
                   {"parts": [{"text": prompt}]}
               ],
+              "tools": [
+                  {"google_search": {}}
+              ],
               "generationConfig": {
-                  "temperature": 0.6,
-                  "maxOutputTokens": 8192
+                  "temperature": 0.3,
+                  "maxOutputTokens": 4096
               }
           }
 
@@ -64,7 +59,7 @@ jobs:
 
           curl --silent --show-error \
             --connect-timeout 15 \
-            --max-time 300 \
+            --max-time 180 \
             -H "Content-Type: application/json" \
             -H "x-goog-api-key: $GEMINI_API_KEY" \
             -X POST \
@@ -87,31 +82,39 @@ jobs:
 
           candidates = result.get("candidates", [])
           if not candidates:
-              raise SystemExit("No article generated")
+              raise SystemExit("No response generated")
 
           candidate = candidates[0]
+
           if candidate.get("finishReason") != "STOP":
-              raise SystemExit("Article generation incomplete")
+              raise SystemExit("Response incomplete")
 
           parts = candidate.get("content", {}).get("parts", [])
-          article = "\n".join(
+          text = "\n".join(
               p.get("text", "") for p in parts
               if not p.get("thought", False)
           ).strip()
 
-          if not article:
-              raise SystemExit("Empty article")
+          grounding = candidate.get("groundingMetadata", {})
+          sources = grounding.get("groundingChunks", [])
+          queries = grounding.get("webSearchQueries", [])
 
-          with open("column-draft.md", "w", encoding="utf-8") as f:
-              f.write(article)
+          print("=== Generated response ===")
+          print(text)
 
-          print("Generation successful")
-          print("Characters:", len(article))
+          print("=== Search queries ===")
+          for query in queries:
+              print(query)
+
+          print("=== Sources ===")
+          for source in sources:
+              web = source.get("web", {})
+              print(web.get("title", ""))
+              print(web.get("uri", ""))
+
+          if not text or not sources:
+              raise SystemExit("Search grounding not confirmed")
+
+          print("Sources found:", len(sources))
+          print("Google Search grounding successful")
           PY
-
-      - name: Save article draft
-        uses: actions/upload-artifact@v4
-        with:
-          name: lafs-column-draft
-          path: column-draft.md
-          retention-days: 7
