@@ -1,7 +1,7 @@
 """Repair candidates only. Never publishes or grants approval."""
 import argparse, copy, json, os, re, urllib.request
 from pathlib import Path
-from audit_publication import audit, independent_review, CHECKS
+from audit_publication import audit, independent_review, CHECKS, refresh_sources, article_digest
 import subprocess, shutil
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -83,15 +83,18 @@ def normalize_known_issues(article):
             patches.append({'field':field,'old':result[field],'new':original})
     return apply_patches(result,patches) if patches else result
 
-def run(article, report, research, today=None, patcher=request_patch, reviewer=independent_review, scorer=rescore):
+def run(article, report, research, today=None, patcher=request_patch, reviewer=independent_review, scorer=rescore, fetcher=refresh_sources):
     result={'publication_allowed':False,'human_review_required':True,'status':'blocked','attempts':[],'original_score':report.get('history',[{}])[-1].get('score'),'revised_score':None}
     today=today or datetime.now(ZoneInfo("Asia/Tokyo")).date()
     current=copy.deepcopy(article)
+    fresh=None
     for attempt in range(MAX_REPAIRS+1):
         current=normalize_known_issues(current)
         issues,evidence=audit(current,report,research,today)
         issues=detailed_issues(current,issues)
-        evidence = evidence + [{'visual_policy': 'Preview renderer creates original typographic covers, related thumbnails and diagrams locally. External photo retrieval is disabled for repaired previews. This is a rendering policy, not a claim of legal clearance.'}]
+        if any(x in issues for x in ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')): break
+        if fresh is None: fresh=fetcher(evidence)
+        evidence = fresh + [{'visual_policy': 'Preview renderer creates original typographic covers, related thumbnails and diagrams locally. External photo retrieval is disabled for repaired previews. This is a rendering policy, not a claim of legal clearance.'}]
         entry={'attempt':attempt,'issues':issues}; result['attempts'].append(entry)
         hard = ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')
         if any(x in issues for x in hard): break
@@ -101,7 +104,7 @@ def run(article, report, research, today=None, patcher=request_patch, reviewer=i
             if all(v=='pass' for v in ai['checks'].values()) and not ai['issues']:
                 score=scorer(current,evidence); entry['rescore']=score; result['revised_score']=score['score']
                 if score['score']>=90 and not score['blocking_issues']:
-                    result['status']='review_candidate'; break
+                    result['status']='review_candidate'; result['primary_source_check']={'version':'STEP38-23','article_sha256':article_digest(current),'sources':fresh}; break
                 issues=score['blocking_issues'] or ['Revised score below 90']
             else:
                 issues=list(ai['issues']) or ['Uncertain checks: '+str(ai['checks'])]
