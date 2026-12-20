@@ -300,7 +300,7 @@ rules = """
 ・業種や業界を限定しない
 ・既存記事と同じテーマを避ける
 ・本文2500〜3000文字を目標とする
-・本文の合格範囲はストック型2000〜3500文字、フロー型1800〜3500文字。水増しは禁止。
+・本文の合格範囲はストック型2000〜3500文字、フロー型1800〜3500文字。空白を除いた本文2500〜3000文字を目標にする。水増しは禁止。
 ・見出しを5〜7個設ける
 ・読者が実行できる具体的な改善手順を示す
 ・施策の判断基準を提示する
@@ -688,6 +688,10 @@ for attempt in range(4):
         BRAND + "\n" + rules
         + "\n以下の記事を修正してください。"
         + "\n指摘事項を具体的に解消すること。"
+        + f"\n現在の本文は空白除外で{length}文字。合格範囲は{1800 if kind == 'flow' else 2000}〜3500文字。"
+        + "\n修正後は空白除外2500〜3000文字を目標にする。合格済みの内容、見出し、出典、数値、図解を維持する。"
+        + "\n断定表現は該当文だけを条件付きの正確な表現に直し、段落全体を削除しない。"
+        + "\n不足分は具体的な実行手順、判断基準、注意点で補い、架空の事実や水増しは禁止。"
         + "\n文字数不足の場合は具体例、判断基準、"
         + "実践手順を追加してください。"
         + "\n指摘事項:\n"
@@ -706,6 +710,7 @@ report = {
     "title": article.get("title", ""),
     "article_type": kind,
     "history_version": "STEP35",
+    "revision_version": "STEP36C-REVISION",
     "stock_topic": topic if kind == "stock" else None,
     "published_counts": {k: sum(x.get("article_type") == k for x in ledger["published"]) for k in ("stock", "flow")},
     "selected_announcement": {k: primary[k] for k in ("title", "url", "date_iso")} if primary else None,
