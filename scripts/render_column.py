@@ -128,9 +128,24 @@ def fetch(url, limit=4000000):
 def get_json(url):
     return json.loads(fetch(url))
 
+def photo_eligible(title, meta, query):
+    # Require contemporary creation date and topical metadata; unknown dates fail closed.
+    date = BeautifulSoup(meta.get('DateTimeOriginal', {}).get('value', ''), 'html.parser').get_text(' ', strip=True)
+    match = re.match(r'^(20[12][0-9])(?:[-/]|$)', date)
+    if not match or not 2015 <= int(match.group(1)) <= datetime.now(timezone.utc).year:
+        return False
+    text = BeautifulSoup(' '.join([title] + [meta.get(k, {}).get('value', '') for k in ('ImageDescription','Categories','ObjectName')]), 'html.parser').get_text(' ', strip=True).lower()
+    if re.search(r'\b(war|wartime|military|archive|historical|propaganda|poster|recruitment poster)\b', text):
+        return False
+    terms = [x for x in query.lower().split() if len(x)>2]
+    return sum(bool(re.search(r'\b'+re.escape(x)+r's?\b',text)) for x in terms) >= 2
+
+history_path = Path('journal-history.json')
+history = json.loads(history_path.read_text()) if history_path.exists() else {}
+used_photos = {x.get('photo_source') for k in ('generated','published') for x in history.get(k, []) if x.get('photo_source')}
 photo_topics=[('採用','office job interview'),('広告','marketing team meeting'),('SNS','social media smartphone'),('顧客','business customer meeting'),('見込み客','business meeting'),('ナーチャリング','business meeting'),('マーケティング','business meeting'),('分析','business data analysis'),('ブランド','design studio meeting'),('Web','website design office'),('価格','business planning meeting'),('コンテンツ','content production office')]
 query=next((q for word,q in photo_topics if word.lower() in (a['title']+' '+a['category']).lower()),None)
-media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable"}
+media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable", "media_version": "STEP36", "photo_rejections": {}}
 if query and headings:
     media_report["photo_status"] = "no eligible result"
     try:
@@ -139,12 +154,18 @@ if query and headings:
         for page in result.get('query',{}).get('pages',{}).values():
             try:
                 info=page['imageinfo'][0]; meta=info['extmetadata']
+                if not photo_eligible(page['title'], meta, query):
+                    media_report['photo_rejections']['date_or_relevance'] = media_report['photo_rejections'].get('date_or_relevance',0)+1
+                    continue
                 license_name=meta.get('LicenseShortName',{}).get('value','')
                 if license_name not in ('CC0','Public domain','CC BY 4.0','CC BY 3.0'): continue
                 if info.get('mime') not in ('image/jpeg','image/png'): continue
                 if meta.get('Restrictions',{}).get('value','').strip(): continue
                 if meta.get('AttributionRequired',{}).get('value','').lower()=='true' and not license_name.startswith('CC BY'): continue
                 src=info['thumburl']; source=info['descriptionurl']
+                if source in used_photos:
+                    media_report['photo_rejections']['previously_used'] = media_report['photo_rejections'].get('previously_used',0)+1
+                    continue
                 if urllib.parse.urlparse(src).hostname!='upload.wikimedia.org' or urllib.parse.urlparse(source).hostname!='commons.wikimedia.org': continue
                 artist=BeautifulSoup(meta.get('Artist',{}).get('value',''),'html.parser').get_text(' ',strip=True)
                 license_url=meta.get('LicenseUrl',{}).get('value','')
@@ -163,7 +184,7 @@ if query and headings:
 
 # World Bank indicator IT.NET.USER.ZS: individuals using the Internet (% of population).
 # Use only for explicitly digital reach topics, never as evidence of campaign results.
-if headings and any(word in a['title'] for word in ('インターネット','デジタル','SNS','オンライン','Web')):
+if headings and any(word in a['title'] for word in ('インターネット利用','デジタル普及','オンライン普及')):
     media_report['statistics_status']='attempted'
     try:
         source='https://data.worldbank.org/indicator/IT.NET.USER.ZS?locations=JP'
@@ -175,7 +196,7 @@ if headings and any(word in a['title'] for word in ('インターネット','デ
         note=s.new_tag('p'); note.string='対象：日本の人口。インターネット利用者の割合（%）。広告効果やSNS利用率を示すものではありません。'; f.append(note)
         for year,value in rows:
             row=s.new_tag('div'); row['class']='journal-chart-row'; t=s.new_tag('p'); t.string=f'{year}年：{value:.1f}%'; row.append(t); bar=s.new_tag('div'); bar['class']='journal-bar'; bar['style']=f'width:{value:.3f}%'; row.append(bar); f.append(row)
-        note=s.new_tag('p'); note.string='出典：World Bank / ITU、取得日 '+datetime.now(timezone.utc).date().isoformat()+'。小数第1位に丸めて表示。 '; link=s.new_tag('a',href=source); link.string='元データ'; note.append(link); f.append(note); after_section(headings[0].get_text(),f); media_report['statistics_status']='added'; print('Official statistics added')
+        note=s.new_tag('p'); note.string='出典：World Bank / ITU、取得日 '+datetime.now(timezone.utc).date().isoformat()+'。小数第1位に丸めて表示。 '; link=s.new_tag('a',href=source); link.string='元データ'; note.append(link); f.append(note); after_section(headings[0].get_text(),f); media_report['statistics_status']='added'; media_report['statistics_source']=source; media_report['statistics_values']=rows; print('Official statistics added')
     except Exception as exc: media_report['statistics_status']=type(exc).__name__; print('Statistics unavailable:',type(exc).__name__)
 (out/'media-report.json').write_text(json.dumps(media_report,ensure_ascii=False,indent=2),encoding='utf-8')
 
