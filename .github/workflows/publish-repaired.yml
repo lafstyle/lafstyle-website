@@ -1,0 +1,115 @@
+name: LaFS Repaired Article Publication
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Journal Automation run ID
+        required: true
+        type: string
+      final_run_id:
+        description: Successful Final Publication Check run ID
+        required: true
+        type: string
+      approval:
+        description: Type PUBLISH only after reviewing the article
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lafs-journal-history
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.approval == 'PUBLISH'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.LAFS_PUBLISH_TOKEN }}
+      - name: Verify source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/generate-column.yml"'
+      - name: Verify final check run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FINAL_RUN: ${{ inputs.final_run_id }}
+        run: |
+          [[ "$FINAL_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$FINAL_RUN" | jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/journal-final-check.yml"'
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-column-review
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-final-publication-check
+          run-id: ${{ inputs.final_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/final
+      - run: python3 -m pip install beautifulsoup4
+      - name: Build from the exact reviewed artifact
+        run: python3 scripts/publish_repaired.py --root . --work "$RUNNER_TEMP" > "$RUNNER_TEMP/result.json"
+      - name: Apply only candidate files
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, shutil, re
+          base=pathlib.Path(os.environ['RUNNER_TEMP']); result=json.loads((base/'result.json').read_text())
+          assert result['approved_candidate'] is True and result['statistics_test'] is False
+          files=result['files']; allowed={'index.html','column/index.html','sitemap.xml','llms.txt'}
+          for f in files:
+              assert f in allowed or re.fullmatch(r'column/journal-[0-9a-f]{12}/(?:index\.html|[\w-]+\.(?:png|jpg|jpeg|webp|svg))',f), f
+              p=pathlib.Path(f)
+              if f not in allowed: assert not p.exists(), f
+              assert not (base/'candidate'/f).is_symlink()
+          for f in files:
+              p=pathlib.Path(f); p.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(base/'candidate'/f,p)
+          PY
+          git add -- index.html column sitemap.xml llms.txt
+          git diff --cached --check
+          git config user.name 'LaFS Journal'
+          git config user.email 'actions@users.noreply.github.com'
+          git commit -m 'Publish approved LaFS Journal article'
+          git push origin HEAD:main
+      - name: Verify live article and record publication
+        env:
+          SOURCE_RUN: ${{ inputs.run_id }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os, sys, time, urllib.request
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          sys.path.insert(0, 'scripts')
+          from journal_history import record_published
+          base = Path(os.environ['RUNNER_TEMP'])
+          result = json.loads((base/'result.json').read_text())
+          article = json.loads((base/'review/article.json').read_text())
+          url = result['url']
+          for attempt in range(24):
+              try:
+                  req = urllib.request.Request(url+'?verify='+os.environ['GITHUB_RUN_ID'], headers={'Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req, timeout=10) as response:
+                      page = BeautifulSoup(response.read(), 'html.parser')
+                  if page.h1 and page.h1.get_text(strip=True) == article['title'] and not any('noindex' in m.get('content','').lower() for m in page.find_all('meta', attrs={'name':'robots'})):
+                      break
+              except Exception as exc:
+                  print(type(exc).__name__)
+              time.sleep(15)
+          else:
+              raise SystemExit('Live verification failed; main was pushed, do not rerun publication blindly')
+          record_published(os.environ['SOURCE_RUN'], url, article['title'])
+          PYCODE
+      - name: Save publication candidate report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-publication-result
+          path: ${{ runner.temp }}/result.json
