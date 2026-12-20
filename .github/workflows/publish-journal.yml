@@ -68,6 +68,34 @@ jobs:
           git config user.email 'actions@users.noreply.github.com'
           git commit -m 'Publish approved LaFS Journal article'
           git push origin HEAD:main
+      - name: Verify live article and record publication
+        env:
+          SOURCE_RUN: ${{ inputs.run_id }}
+        run: |
+          python3 - <<'PYCODE'
+          import json, os, sys, time, urllib.request
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          sys.path.insert(0, 'scripts')
+          from journal_history import record_published
+          base = Path(os.environ['RUNNER_TEMP'])
+          result = json.loads((base/'result.json').read_text())
+          article = json.loads((base/'review/article.json').read_text())
+          url = result['url']
+          for attempt in range(24):
+              try:
+                  req = urllib.request.Request(url+'?verify='+os.environ['GITHUB_RUN_ID'], headers={'Cache-Control':'no-cache'})
+                  with urllib.request.urlopen(req, timeout=10) as response:
+                      page = BeautifulSoup(response.read(), 'html.parser')
+                  if page.h1 and page.h1.get_text(strip=True) == article['title']:
+                      break
+              except Exception as exc:
+                  print(type(exc).__name__)
+              time.sleep(15)
+          else:
+              raise SystemExit('Live verification failed; main was pushed, do not rerun publication blindly')
+          record_published(os.environ['SOURCE_RUN'], url, article['title'])
+          PYCODE
       - name: Save publication candidate report
         if: always()
         uses: actions/upload-artifact@v5
