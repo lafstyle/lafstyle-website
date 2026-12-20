@@ -45,6 +45,44 @@ for script in list(s.find_all('script')):
     if script.get('type')!='application/ld+json': script.decompose()
 s.find('small').string=a['category']; s.h1.string=a['title']; body=bleach.clean(markdown.markdown(a['body'],extensions=['tables','sane_lists']),tags=['p','h2','h3','h4','ul','ol','li','strong','em','blockquote','table','thead','tbody','tr','th','td','code','pre','hr'],attributes={},strip=True)
 s.article.clear(); s.article.append(BeautifulSoup(body,'html.parser')); cover=s.new_tag('img',src='cover.png',alt=a['title'],width='1200',height='630'); cover['style']='width:100%;height:auto;border-radius:16px'; s.h1.insert_after(cover)
+# Article visuals: native HTML, no external assets or scripts.
+style=s.new_tag('style'); style.string="""
+.journal-visual{margin:2rem 0;padding:1.2rem;border:1px solid #ecd8bc;border-radius:16px;background:#fff9ef;color:#302820;overflow-wrap:anywhere}.journal-visual ol{padding-left:1.5em}.journal-visual li{margin:.7em 0}.journal-visual figcaption{font-weight:700;margin-bottom:1em}.journal-bar{height:14px;background:#e69a37;border-radius:5px;min-width:0}.journal-chart-row{margin:1em 0}.journal-toc a{color:#854700}.journal-visual a{overflow-wrap:anywhere}
+"""; s.head.append(style)
+headings=list(s.article.find_all('h2'))
+def panel(title, cls='journal-visual'):
+    f=s.new_tag('figure'); f['class']=cls; cap=s.new_tag('figcaption'); cap.string=title; f.append(cap); return f
+summary=panel('この記事で分かること'); ul=s.new_tag('ul')
+for item in a.get('takeaways',[]):
+    li=s.new_tag('li'); li.string=item; ul.append(li)
+summary.append(ul)
+if a.get('takeaways'): s.article.insert(0,summary)
+toc=panel('目次','journal-visual journal-toc'); ol=s.new_tag('ol')
+for i,h in enumerate(headings):
+    h['id']='section-'+str(i+1); li=s.new_tag('li'); link=s.new_tag('a',href='#'+h['id']); link.string=h.get_text(); li.append(link); ol.append(li)
+toc.append(ol); s.article.insert(1 if a.get('takeaways') else 0,toc)
+def after_section(heading, element):
+    h=next((h for h in headings if h.get_text()==heading),None)
+    if h is None: return
+    end=h
+    for sibling in h.next_siblings:
+        if getattr(sibling,'name',None)=='h2': break
+        end=sibling
+    end.insert_after(element)
+for v in a.get('visuals',[]):
+    f=panel(v['title']); ol=s.new_tag('ol')
+    for step in v['steps']:
+        li=s.new_tag('li'); li.string=step; ol.append(li)
+    f.append(ol); after_section(v['heading'],f)
+# Only display clearly labelled hypothetical numbers already present in the body.
+c=a.get('chart')
+if isinstance(c,dict):
+    vals=c.get('values',[]); labels=c.get('labels',[])
+    if isinstance(vals,list) and isinstance(labels,list) and 2<=len(vals)==len(labels)<=6 and all(type(v) in (int,float) and 0<=v<1e12 and str(v) in a['body'].replace(',','') for v in vals) and max(vals)>0 and all(isinstance(x,str) for x in labels):
+        f=panel(str(c.get('title','数値例'))); note=s.new_tag('p'); note.string='説明用の仮定値（実績・統計ではありません）'; f.append(note)
+        for label,v in zip(labels,vals):
+            row=s.new_tag('div'); row['class']='journal-chart-row'; t=s.new_tag('p'); t.string=f"{label}: {v:,} {c.get('unit','')}"; row.append(t); bar=s.new_tag('div'); bar['class']='journal-bar'; bar['style']=f'width:{v/max(vals)*100:.2f}%'; row.append(bar); f.append(row)
+        after_section(c.get('heading'),f)
 if a.get('sources'):
     h=s.new_tag('h2'); h.string='参考情報'; s.article.append(h); ul=s.new_tag('ul')
     for u in a['sources']:

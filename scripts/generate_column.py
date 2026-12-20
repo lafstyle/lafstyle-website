@@ -281,6 +281,20 @@ sources: 使用した出典URLの配列
 出典を使用しない場合は空配列とする。
 """
 
+# Rotate by ISO week and weekday: six stock and four flow slots per ten.
+# Manual previews use the same slot for the same date.
+from datetime import date
+jst = timezone(timedelta(hours=9))
+today = datetime.now(jst).date()
+slot = ((today - date(2026, 1, 5)).days // 7 * 3 + min(today.weekday() // 2, 2)) % 10
+kind = "flow" if slot in (1, 3, 6, 8) and articles else "stock"
+rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式情報を最低1件引用し、発表日と実務への影響を明記する。stockの場合は長期的に有効な実践方法を中心にする。"
+rules += """
+追加JSON項目：
+ takeaways: 記事の要点3個の文字列配列
+ visuals: 1〜3個の図解の配列。各要素は heading（本文のH2見出しと完全一致）、title、steps（3〜5個の短い文字列）を持つ。
+ chart: 本文に明示した仮定の数値例がある場合のみ、heading（本文H2と完全一致）、title、unit、labels、valuesを持つオブジェクト。ない場合はnull。実績や統計を創作しない。
+"""
 context = json.dumps(research, ensure_ascii=False)
 
 def validate(article):
@@ -343,6 +357,19 @@ def validate(article):
         if ratio >= 0.65:
             errors.append("既存記事とタイトルが類似")
 
+    if kind == "flow" and not sources:
+        errors.append("Flow article requires official source")
+    headings = re.findall(r"(?m)^## +(.+)$", body)
+    takeaways = article.get("takeaways")
+    if not isinstance(takeaways, list) or len(takeaways) != 3 or not all(isinstance(x, str) and 0 < len(x) <= 120 for x in takeaways):
+        errors.append("Three concise takeaways required")
+    visuals = article.get("visuals")
+    if not isinstance(visuals, list) or not 1 <= len(visuals) <= 3:
+        errors.append("One to three diagrams required")
+    else:
+        for v in visuals:
+            if not isinstance(v, dict) or v.get("heading") not in headings or not isinstance(v.get("title"), str) or not isinstance(v.get("steps"), list) or not 3 <= len(v["steps"]) <= 5 or not all(isinstance(x, str) and 0 < len(x) <= 90 for x in v["steps"]):
+                errors.append("Invalid diagram or heading")
     return errors, length
 
 article = generate(
@@ -441,6 +468,7 @@ for attempt in range(4):
         "Score:", score
     )
 
+    article["content_type"] = kind
     save_json("article.json", article)
     save_json("review-history.json", history)
 
