@@ -218,7 +218,13 @@ except Exception as exc:
 if a.get('sources'):
     h=s.new_tag('h2'); h.string='参考情報'; s.article.append(h); ul=s.new_tag('ul')
     for u in a['sources']:
-        li=s.new_tag('li'); link=s.new_tag('a',href=u); link.string=next(x['title'] for x in research['articles'] if x['url']==u); li.append(link); ul.append(li)
+        if stats_url and u == stats_url:
+            source_title = research['official_statistics']['title'] + ' (World Bank)'
+        else:
+            source_title = next((x['title'] for x in research['articles'] if x['url'] == u), None)
+        if not source_title:
+            raise ValueError('Missing verified source title')
+        li=s.new_tag('li'); link=s.new_tag('a',href=u); link.string=source_title; li.append(link); ul.append(li)
     s.article.append(ul)
 h=s.new_tag('h2'); h.string='関連記事'; s.article.append(h); ul=s.new_tag('ul')
 for path in sorted((root/'column').glob('*/index.html'))[:3]:
