@@ -7,114 +7,136 @@ permissions:
   contents: read
 
 jobs:
-  test-search:
+  collect-news:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
     steps:
-      - name: Test Google Search grounding
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - name: Collect official marketing news
         run: |
           python3 <<'PY'
           import json
+          import urllib.request
+          import xml.etree.ElementTree as ET
+          from datetime import datetime, timezone
 
-          prompt = """
-          Google検索を使用して、直近30日間に発表された
-          マーケティング関連の公式情報を3件調査してください。
-
-          対象：
-          ・Google広告
-          ・Meta広告
-          ・Instagram
-          ・SEO
-          ・AI検索
-          ・デジタルマーケティング
-
-          各情報について以下を日本語で回答してください。
-          1. 発表内容
-          2. 発表日
-          3. マーケティング実務への影響
-          4. 公式情報源
-
-          確認できない情報は記載しないでください。
-          """
-
-          payload = {
-              "contents": [
-                  {"parts": [{"text": prompt}]}
-              ],
-              "tools": [
-                  {"google_search": {}}
-              ],
-              "generationConfig": {
-                  "temperature": 0.3,
-                  "maxOutputTokens": 4096
-              }
+          feeds = {
+              "Google Search Central":
+                  "https://developers.google.com/search/blog/rss.xml",
+              "Google Ads":
+                  "https://blog.google/products/ads-commerce/rss/",
+              "Google AI":
+                  "https://blog.google/technology/ai/rss/",
+              "Meta Newsroom":
+                  "https://about.fb.com/news/feed/",
+              "Microsoft Advertising":
+                  "https://about.ads.microsoft.com/en/blog/rss"
           }
 
-          with open("request.json", "w", encoding="utf-8") as f:
-              json.dump(payload, f, ensure_ascii=False)
+          articles = []
+          successful = 0
+
+          for source, url in feeds.items():
+              print("\n=== " + source + " ===")
+
+              try:
+                  request = urllib.request.Request(
+                      url,
+                      headers={
+                          "User-Agent": "LaFS-Journal/1.0"
+                      }
+                  )
+
+                  with urllib.request.urlopen(
+                      request, timeout=20
+                  ) as response:
+                      root = ET.fromstring(response.read())
+
+                  items = root.findall(".//item")
+
+                  if not items:
+                      items = root.findall(
+                          ".//{*}entry"
+                      )
+
+                  count = 0
+
+                  for item in items[:5]:
+                      title = item.findtext("{*}title", "")
+                      link = item.findtext("{*}link", "")
+                      date = (
+                          item.findtext("{*}pubDate")
+                          or item.findtext("{*}published")
+                          or item.findtext("{*}updated")
+                          or ""
+                      )
+
+                      if not link:
+                          element = item.find("{*}link")
+                          if element is not None:
+                              link = element.get("href", "")
+
+                      description = (
+                          item.findtext("{*}description")
+                          or item.findtext("{*}summary")
+                          or ""
+                      )
+
+                      if not title or not link:
+                          continue
+
+                      articles.append({
+                          "source": source,
+                          "title": title,
+                          "url": link,
+                          "date": date,
+                          "description": description[:3000]
+                      })
+
+                      print(title)
+                      print(date)
+                      print(link)
+                      count += 1
+
+                  if count:
+                      successful += 1
+
+                  print("Articles found:", count)
+
+              except Exception as error:
+                  print("Feed unavailable:", str(error))
+
+          print("\n=== Collection summary ===")
+          print("Successful sources:", successful)
+          print("Total articles:", len(articles))
+
+          if not articles:
+              raise SystemExit("No articles collected")
+
+          output = {
+              "collected_at": datetime.now(
+                  timezone.utc
+              ).isoformat(),
+              "articles": articles
+          }
+
+          with open(
+              "marketing-news.json",
+              "w",
+              encoding="utf-8"
+          ) as f:
+              json.dump(
+                  output, f,
+                  ensure_ascii=False,
+                  indent=2
+              )
+
+          print("News collection successful")
           PY
 
-          curl --silent --show-error \
-            --connect-timeout 15 \
-            --max-time 180 \
-            -H "Content-Type: application/json" \
-            -H "x-goog-api-key: $GEMINI_API_KEY" \
-            -X POST \
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent" \
-            --data-binary @request.json \
-            -o response.json \
-            -w "HTTP status: %{http_code}\n"
-
-          python3 <<'PY'
-          import json
-
-          with open("response.json", encoding="utf-8") as f:
-              result = json.load(f)
-
-          if "error" in result:
-              error = result["error"]
-              print(error.get("status", "UNKNOWN"))
-              print(error.get("message", "Unknown error"))
-              raise SystemExit(1)
-
-          candidates = result.get("candidates", [])
-          if not candidates:
-              raise SystemExit("No response generated")
-
-          candidate = candidates[0]
-
-          if candidate.get("finishReason") != "STOP":
-              raise SystemExit("Response incomplete")
-
-          parts = candidate.get("content", {}).get("parts", [])
-          text = "\n".join(
-              p.get("text", "") for p in parts
-              if not p.get("thought", False)
-          ).strip()
-
-          grounding = candidate.get("groundingMetadata", {})
-          sources = grounding.get("groundingChunks", [])
-          queries = grounding.get("webSearchQueries", [])
-
-          print("=== Generated response ===")
-          print(text)
-
-          print("=== Search queries ===")
-          for query in queries:
-              print(query)
-
-          print("=== Sources ===")
-          for source in sources:
-              web = source.get("web", {})
-              print(web.get("title", ""))
-              print(web.get("uri", ""))
-
-          if not text or not sources:
-              raise SystemExit("Search grounding not confirmed")
-
-          print("Sources found:", len(sources))
-          print("Google Search grounding successful")
-          PY
+      - name: Save collected news
+        uses: actions/upload-artifact@v4
+        with:
+          name: lafs-marketing-news
+          path: marketing-news.json
+          retention-days: 7
