@@ -7,15 +7,112 @@ permissions:
   contents: read
 
 jobs:
-  test-gemini:
+  generate-column:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
+
     steps:
-      - name: Test Gemini API connection
+      - name: Generate LaFS Journal draft
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: gemini-3.8-flash
         run: |
-          curl --fail --silent --show-error \
-            -H "x-goog-api-key: $GEMINI_API_KEY" \
-            "https://generativelanguage.googleapis.com/v1beta/models" \
-            -o models.json
-          python3 -c "import json; print('\n'.join(m['name'] for m in json.load(open('models.json')).get('models', []) if 'generateContent' in m.get('supportedGenerationMethods', [])))"
+          python3 <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.error
+
+          prompt = """
+          あなたはLaFS（ラフス）のマーケティング専門ライターです。
+
+          以下の条件で日本語のコラム記事を作成してください。
+
+          テーマ：
+          中小企業がマーケティング施策を始める前に整理すべきこと
+
+          制作条件：
+          ・2000〜3500文字を目安とする
+          ・経営者、広報、マーケティング担当者を対象とする
+          ・業種や業界を限定しない
+          ・専門性と分かりやすさを両立する
+          ・具体的な改善方法を提示する
+          ・一般論だけで終わらせない
+          ・架空の実績や統計データを使用しない
+          ・確認できない最新情報を断定しない
+          ・過度な宣伝やキーワードの羅列を避ける
+          ・SEOとAI検索を意識した見出し構成にする
+          ・LaFSの累計支援先は100以上と表記する
+          ・最後に自然な無料相談への導線を設ける
+
+          出力内容：
+          1. 記事タイトル
+          2. メタディスクリプション
+          3. 記事本文
+          4. 要点のまとめ
+
+          Markdown形式で出力してください。
+          """
+
+          model = os.environ["GEMINI_MODEL"]
+          url = (
+              "https://generativelanguage.googleapis.com"
+              f"/v1beta/models/{model}:generateContent"
+          )
+
+          payload = {
+              "contents": [
+                  {"parts": [{"text": prompt}]}
+              ],
+              "generationConfig": {
+                  "temperature": 0.6,
+                  "maxOutputTokens": 8192
+              }
+          }
+
+          request = urllib.request.Request(
+              url,
+              data=json.dumps(payload).encode("utf-8"),
+              headers={
+                  "Content-Type": "application/json",
+                  "x-goog-api-key": os.environ["GEMINI_API_KEY"]
+              },
+              method="POST"
+          )
+
+          try:
+              with urllib.request.urlopen(request, timeout=180) as response:
+                  result = json.load(response)
+          except urllib.error.HTTPError as error:
+              raise SystemExit(f"Gemini API error: HTTP {error.code}")
+
+          candidates = result.get("candidates", [])
+          if not candidates:
+              raise SystemExit("No article generated")
+
+          candidate = candidates[0]
+          if candidate.get("finishReason") != "STOP":
+              raise SystemExit("Article generation incomplete")
+
+          parts = candidate.get("content", {}).get("parts", [])
+          article = "\n".join(
+              p.get("text", "") for p in parts
+              if not p.get("thought", False)
+          ).strip()
+
+          if not article:
+              raise SystemExit("Empty article")
+
+          with open("column-draft.md", "w", encoding="utf-8") as file:
+              file.write(article)
+
+          print("LaFS Journal draft generated successfully")
+          print("Characters:", len(article))
+          PY
+
+      - name: Save article draft
+        uses: actions/upload-artifact@v4
+        with:
+          name: lafs-column-draft
+          path: column-draft.md
+          retention-days: 7
