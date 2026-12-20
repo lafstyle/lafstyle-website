@@ -33,6 +33,20 @@ def chart_valid(chart, body):
             return False
     return True
 
+def verified_statistics_url(stats):
+    if not isinstance(stats, dict) or stats.get("status") != "available":
+        return None
+    indicator = stats.get("indicator")
+    if indicator not in ("IT.NET.USER.ZS", "SL.UEM.TOTL.ZS"):
+        return None
+    expected = f"https://data.worldbank.org/indicator/{indicator}?locations=JP"
+    rows = stats.get("rows")
+    if stats.get("url") != expected or not isinstance(rows, list) or not 2 <= len(rows) <= 5:
+        return None
+    if not all(isinstance(row, (list, tuple)) and len(row) == 2 and type(row[0]) is int and type(row[1]) in (int, float) and 0 <= row[1] <= 100 for row in rows):
+        return None
+    return expected
+
 p=argparse.ArgumentParser(); p.add_argument('--article',default='article.json'); p.add_argument('--report',default='quality-report.json'); p.add_argument('--output',default='journal-preview'); args=p.parse_args()
 root=Path.cwd(); out=Path(args.output)
 a=json.loads(Path(args.article).read_text()); report=json.loads(Path(args.report).read_text())
@@ -47,6 +61,8 @@ body_length = len(re.sub(r'\s+', '', a['body']))
 if not minimum_length <= body_length <= 3500:
     raise ValueError(f'Length: {article_type}, {body_length}, expected {minimum_length}-3500')
 research=json.loads(Path('research.json').read_text()); allowed={x['url'] for x in research['articles']}
+stats_url=verified_statistics_url(research.get('official_statistics'))
+if stats_url: allowed.add(stats_url)
 if any(u not in allowed or not u.startswith('https://') for u in a.get('sources',[])): raise ValueError('Source')
 slug='journal-'+hashlib.sha256(a['title'].encode()).hexdigest()[:12]; url='https://lafstyle.jp/column/'+slug+'/'
 if (root/'column'/slug).exists(): raise ValueError('Duplicate slug')
@@ -145,7 +161,7 @@ history = json.loads(history_path.read_text()) if history_path.exists() else {}
 used_photos = {x.get('photo_source') for k in ('generated','published') for x in history.get(k, []) if x.get('photo_source')}
 photo_topics=[('採用','office job interview'),('広告','marketing team meeting'),('SNS','social media smartphone'),('顧客','business customer meeting'),('見込み客','business meeting'),('ナーチャリング','business meeting'),('マーケティング','business meeting'),('分析','business data analysis'),('ブランド','design studio meeting'),('Web','website design office'),('価格','business planning meeting'),('コンテンツ','content production office')]
 query=next((q for word,q in photo_topics if word.lower() in (a['title']+' '+a['category']).lower()),None)
-media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable", "media_version": "STEP36C", "photo_rejections": {}}
+media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable", "media_version": "STEP36E", "photo_rejections": {}}
 if query and headings:
     media_report["photo_status"] = "no eligible result"
     try:
