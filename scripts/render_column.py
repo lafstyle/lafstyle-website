@@ -6,6 +6,32 @@ import markdown
 import bleach
 from bs4 import BeautifulSoup
 
+def chart_valid(chart, body):
+    if chart is None:
+        return True
+    if not isinstance(chart, dict):
+        return False
+    labels, values = chart.get("labels"), chart.get("values")
+    unit, heading = chart.get("unit"), chart.get("heading")
+    if not isinstance(labels, list) or not isinstance(values, list) or not 2 <= len(labels) == len(values) <= 6:
+        return False
+    if not all(isinstance(x, str) and x.strip() for x in labels) or len(set(labels)) != len(labels):
+        return False
+    if not isinstance(unit, str) or not unit.strip() or not isinstance(heading, str):
+        return False
+    if not all(type(v) in (int, float) and 0 <= v < 1e12 for v in values) or max(values) <= 0:
+        return False
+    sections = re.split(r"(?m)^## +", body)
+    section = next((x.partition("\n")[2] for x in sections[1:] if x.partition("\n")[0].strip() == heading), "")
+    if not any(x in section for x in ("仮定", "仮想", "架空")):
+        return False
+    for label, value in zip(labels, values):
+        number = format(value, ".12g")
+        pattern = r"(?m)^\s*(?:[-*]\s+)?" + re.escape(label) + r"\s*[:：]\s*" + re.escape(number) + r"(?:\.0+)?\s*" + re.escape(unit) + r"\s*$"
+        if not re.search(pattern, section.replace(",", "")):
+            return False
+    return True
+
 p=argparse.ArgumentParser(); p.add_argument('--article',default='article.json'); p.add_argument('--report',default='quality-report.json'); p.add_argument('--output',default='journal-preview'); args=p.parse_args()
 root=Path.cwd(); out=Path(args.output)
 a=json.loads(Path(args.article).read_text()); report=json.loads(Path(args.report).read_text())
@@ -77,8 +103,9 @@ for v in a.get('visuals',[]):
 # Only display clearly labelled hypothetical numbers already present in the body.
 c=a.get('chart')
 if isinstance(c,dict):
+    if not chart_valid(c, a['body']): raise ValueError('Chart does not match article')
     vals=c.get('values',[]); labels=c.get('labels',[])
-    if isinstance(vals,list) and isinstance(labels,list) and 2<=len(vals)==len(labels)<=6 and all(type(v) in (int,float) and 0<=v<1e12 and str(v) in a['body'].replace(',','') for v in vals) and max(vals)>0 and all(isinstance(x,str) for x in labels):
+    if chart_valid(c, a["body"]):
         f=panel(str(c.get('title','数値例'))); note=s.new_tag('p'); note.string='説明用の仮定値（実績・統計ではありません）'; f.append(note)
         for label,v in zip(labels,vals):
             row=s.new_tag('div'); row['class']='journal-chart-row'; t=s.new_tag('p'); t.string=f"{label}: {v:,} {c.get('unit','')}"; row.append(t); bar=s.new_tag('div'); bar['class']='journal-bar'; bar['style']=f'width:{v/max(vals)*100:.2f}%'; row.append(bar); f.append(row)

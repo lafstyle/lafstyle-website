@@ -288,6 +288,15 @@ jst = timezone(timedelta(hours=9))
 today = datetime.now(jst).date()
 slot = ((today - date(2026, 1, 5)).days // 7 * 3 + min(today.weekday() // 2, 2)) % 10
 kind = "flow" if slot in (1, 3, 6, 8) and articles else "stock"
+override = os.getenv("JOURNAL_TYPE", "")
+if override in ("stock", "flow"):
+    kind = override
+if kind == "flow" and not articles:
+    raise SystemExit("No recent official sources for flow article")
+if kind == "stock":
+    topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization"]
+    topic = topics[(today.toordinal() // 2) % len(topics)]
+    rules += "\nRequired focus: " + topic + ". Avoid generic data-driven analysis."
 rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式情報を最低1件引用し、発表日と実務への影響を明記する。stockの場合は長期的に有効な実践方法を中心にする。"
 rules += """
 追加JSON項目：
@@ -295,7 +304,34 @@ rules += """
  visuals: 1〜3個の図解の配列。各要素は heading（本文のH2見出しと完全一致）、title、steps（3〜5個の短い文字列）を持つ。
  chart: 本文に明示した仮定の数値例がある場合のみ、heading（本文H2と完全一致）、title、unit、labels、valuesを持つオブジェクト。ない場合はnull。実績や統計を創作しない。
 """
+rules += "\nFor a chart, include a dedicated paragraph under its exact H2, with each label and value and unit together on its own line, in the format LABEL: VALUE UNIT. Use the same exact labels and values in chart JSON. Explicitly label the paragraph as hypothetical. If not useful, set chart to null."
 context = json.dumps(research, ensure_ascii=False)
+
+def chart_valid(chart, body):
+    if chart is None:
+        return True
+    if not isinstance(chart, dict):
+        return False
+    labels, values = chart.get("labels"), chart.get("values")
+    unit, heading = chart.get("unit"), chart.get("heading")
+    if not isinstance(labels, list) or not isinstance(values, list) or not 2 <= len(labels) == len(values) <= 6:
+        return False
+    if not all(isinstance(x, str) and x.strip() for x in labels) or len(set(labels)) != len(labels):
+        return False
+    if not isinstance(unit, str) or not unit.strip() or not isinstance(heading, str):
+        return False
+    if not all(type(v) in (int, float) and 0 <= v < 1e12 for v in values) or max(values) <= 0:
+        return False
+    sections = re.split(r"(?m)^## +", body)
+    section = next((x.partition("\n")[2] for x in sections[1:] if x.partition("\n")[0].strip() == heading), "")
+    if not any(x in section for x in ("仮定", "仮想", "架空")):
+        return False
+    for label, value in zip(labels, values):
+        number = format(value, ".12g")
+        pattern = r"(?m)^\s*(?:[-*]\s+)?" + re.escape(label) + r"\s*[:：]\s*" + re.escape(number) + r"(?:\.0+)?\s*" + re.escape(unit) + r"\s*$"
+        if not re.search(pattern, section.replace(",", "")):
+            return False
+    return True
 
 def validate(article):
     errors = []
@@ -370,6 +406,8 @@ def validate(article):
         for v in visuals:
             if not isinstance(v, dict) or v.get("heading") not in headings or not isinstance(v.get("title"), str) or not isinstance(v.get("steps"), list) or not 3 <= len(v["steps"]) <= 5 or not all(isinstance(x, str) and 0 < len(x) <= 90 for x in v["steps"]):
                 errors.append("Invalid diagram or heading")
+    if not chart_valid(article.get("chart"), body):
+        errors.append("Chart labels, values and units must match the hypothetical example in its section; otherwise use null")
     return errors, length
 
 article = generate(
