@@ -295,7 +295,7 @@ if kind == "flow" and not articles:
     raise SystemExit("No recent official sources for flow article")
 if kind == "stock":
     topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization"]
-    topic = topics[(today.toordinal() // 2) % len(topics)]
+    topic = os.getenv("JOURNAL_TOPIC") or topics[(int(os.getenv("GITHUB_RUN_NUMBER", str(today.toordinal()))) - 1) % len(topics)]
     rules += "\nRequired focus: " + topic + ". Avoid generic data-driven analysis."
 rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式情報を最低1件引用し、発表日と実務への影響を明記する。stockの場合は長期的に有効な実践方法を中心にする。"
 rules += """
@@ -422,7 +422,18 @@ length = 0
 def remove_unverified_chart(article):
     body = article.get("body")
     chart = article.get("chart")
-    if chart is not None and (not isinstance(body, str) or not chart_valid(chart, body)):
+    if chart is not None and isinstance(body, str) and not chart_valid(chart, body):
+        # Recover only explicit, labelled hypothetical pairs from the body.
+        for section in re.split(r"(?m)^## +", body)[1:]:
+            heading, _, content = section.partition("\n")
+            if not any(x in content for x in ("仮定", "仮想", "架空")):
+                continue
+            pairs = re.findall(r"(?m)^\s*[-*]\s+([^:：\n]+)[:：]\s*(\d+(?:\.\d+)?)\s*(%|円|件|人)\s*$", content)
+            if 2 <= len(pairs) <= 6 and len({x[2] for x in pairs}) == 1:
+                candidate = dict(heading=heading.strip(), title="説明用の数値例", labels=[x[0].strip() for x in pairs], values=[float(x[1]) for x in pairs], unit=pairs[0][2])
+                if chart_valid(candidate, body):
+                    article["chart"] = candidate
+                    return ["Chart recovered from explicit body data"]
         article["chart"] = None
         return ["Unverified chart omitted; article still requires full quality review"]
     return []
@@ -549,6 +560,7 @@ for attempt in range(4):
 
 report = {
     "title": article.get("title", ""),
+    "article_type": kind,
     "characters": length,
     "sources": article.get("sources", []),
     "existing_columns_checked": len(existing),

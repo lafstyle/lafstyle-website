@@ -122,9 +122,11 @@ def fetch(url, limit=4000000):
 def get_json(url):
     return json.loads(fetch(url))
 
-photo_topics=[('採用','office job interview'),('広告','marketing team meeting'),('SNS','social media smartphone'),('顧客','business customer meeting'),('分析','business data analysis'),('ブランド','design studio meeting'),('Web','website design office'),('価格','business planning meeting'),('コンテンツ','content production office')]
+photo_topics=[('採用','office job interview'),('広告','marketing team meeting'),('SNS','social media smartphone'),('顧客','business customer meeting'),('見込み客','business meeting'),('ナーチャリング','business meeting'),('マーケティング','business meeting'),('分析','business data analysis'),('ブランド','design studio meeting'),('Web','website design office'),('価格','business planning meeting'),('コンテンツ','content production office')]
 query=next((q for word,q in photo_topics if word.lower() in (a['title']+' '+a['category']).lower()),None)
+media_report = {"photo_query": query, "photo_status": "not applicable", "statistics_status": "not applicable"}
 if query and headings:
+    media_report["photo_status"] = "no eligible result"
     try:
         params={'action':'query','generator':'search','gsrsearch':query+' filetype:bitmap','gsrnamespace':6,'gsrlimit':12,'prop':'imageinfo','iiprop':'url|extmetadata|mime','iiurlwidth':1000,'format':'json'}
         result=get_json('https://commons.wikimedia.org/w/api.php?'+urllib.parse.urlencode(params))
@@ -148,14 +150,15 @@ if query and headings:
                 credit=s.new_tag('p'); credit.string=(artist or '作者情報は出典参照')+' / '+license_name+' / サイズ変更・WebP変換 '; link=s.new_tag('a',href=source); link.string=page['title']; credit.append(link)
                 if license_url.startswith('https://creativecommons.org/'):
                     link=s.new_tag('a',href=license_url); link.string=' ライセンス'; credit.append(link)
-                f.append(credit); after_section(headings[0].get_text(),f); print('Licensed photo added:',page['title']); break
+                f.append(credit); after_section(headings[0].get_text(),f); media_report['photo_status']='candidate added; human review required'; media_report['photo_source']=source; print('Licensed photo added:',page['title']); break
             except Exception as exc: print('Photo candidate omitted:',type(exc).__name__)
         else: print('No eligible photo')
-    except Exception as exc: print('Photo unavailable:',type(exc).__name__)
+    except Exception as exc: media_report['photo_status']=str(type(exc).__name__); print('Photo unavailable:',type(exc).__name__)
 
 # World Bank indicator IT.NET.USER.ZS: individuals using the Internet (% of population).
 # Use only for explicitly digital reach topics, never as evidence of campaign results.
 if headings and any(word in a['title'] for word in ('インターネット','デジタル','SNS','オンライン','Web')):
+    media_report['statistics_status']='attempted'
     try:
         source='https://data.worldbank.org/indicator/IT.NET.USER.ZS?locations=JP'
         endpoint='https://api.worldbank.org/v2/country/JPN/indicator/IT.NET.USER.ZS?format=json&per_page=20'
@@ -166,8 +169,9 @@ if headings and any(word in a['title'] for word in ('インターネット','デ
         note=s.new_tag('p'); note.string='対象：日本の人口。インターネット利用者の割合（%）。広告効果やSNS利用率を示すものではありません。'; f.append(note)
         for year,value in rows:
             row=s.new_tag('div'); row['class']='journal-chart-row'; t=s.new_tag('p'); t.string=f'{year}年：{value:.1f}%'; row.append(t); bar=s.new_tag('div'); bar['class']='journal-bar'; bar['style']=f'width:{value:.3f}%'; row.append(bar); f.append(row)
-        note=s.new_tag('p'); note.string='出典：World Bank / ITU、取得日 '+datetime.now(timezone.utc).date().isoformat()+'。小数第1位に丸めて表示。 '; link=s.new_tag('a',href=source); link.string='元データ'; note.append(link); f.append(note); after_section(headings[0].get_text(),f); print('Official statistics added')
-    except Exception as exc: print('Statistics unavailable:',type(exc).__name__)
+        note=s.new_tag('p'); note.string='出典：World Bank / ITU、取得日 '+datetime.now(timezone.utc).date().isoformat()+'。小数第1位に丸めて表示。 '; link=s.new_tag('a',href=source); link.string='元データ'; note.append(link); f.append(note); after_section(headings[0].get_text(),f); media_report['statistics_status']='added'; print('Official statistics added')
+    except Exception as exc: media_report['statistics_status']=type(exc).__name__; print('Statistics unavailable:',type(exc).__name__)
+(out/'media-report.json').write_text(json.dumps(media_report,ensure_ascii=False,indent=2),encoding='utf-8')
 
 if a.get('sources'):
     h=s.new_tag('h2'); h.string='参考情報'; s.article.append(h); ul=s.new_tag('ul')
