@@ -276,7 +276,7 @@ rules = """
 ・業種や業界を限定しない
 ・既存記事と同じテーマを避ける
 ・本文2500〜3000文字を目標とする
-・本文の合格範囲は2000〜3500文字
+・本文の合格範囲はストック型2000〜3500文字、フロー型1800〜3500文字。水増しは禁止。
 ・見出しを5〜7個設ける
 ・読者が実行できる具体的な改善手順を示す
 ・施策の判断基準を提示する
@@ -383,7 +383,8 @@ def validate(article):
 
     length = len(re.sub(r"\s+", "", body))
 
-    if not 2000 <= length <= 3500:
+    minimum_length = 1800 if kind == "flow" else 2000
+    if not minimum_length <= length <= 3500:
         errors.append(
             "本文文字数が基準外: " + str(length)
         )
