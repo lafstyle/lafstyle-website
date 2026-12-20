@@ -73,11 +73,18 @@ shutil.copytree(root/'assets',out/'assets'); shutil.copytree(root/'column',out/'
 for name in ('works','privacy'): shutil.copytree(root/name,out/name)
 folder=out/'column'/slug; folder.mkdir()
 font='/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'; im=Image.new('RGB',(1200,630),'#fff4df'); d=ImageDraw.Draw(im)
-d.ellipse((850,-220,1500,430),fill='#ffcb69'); d.ellipse((920,300,1420,800),fill='#f49a32'); d.rectangle((0,0,18,630),fill='#e78322')
-f=ImageFont.truetype(font,48); small=ImageFont.truetype(font,28); d.text((70,55),'LaFS JOURNAL',font=small,fill='#a44700'); d.text((70,110),a['category'][:25],font=small,fill='#76543a')
+palette = ['#e78322','#d99a45','#b96b36','#e4b24c']
+accent = palette[int(hashlib.sha256(a['category'].encode()).hexdigest(),16)%len(palette)]
+d.rectangle((0,0,18,630),fill=accent)
+for j in range(5):
+    if any(k in a['category'] for k in ('分析','広告','戦略')):
+        d.rounded_rectangle((900+j*48, 480-j*65, 930+j*48, 530), radius=10, fill=accent)
+    else:
+        d.arc((850+j*24, 100+j*24, 1400-j*24, 650-j*24), 100, 300, fill=accent, width=8)
+f=ImageFont.truetype(font,42); small=ImageFont.truetype(font,28); d.text((70,55),'LaFS JOURNAL',font=small,fill='#a44700'); d.text((70,110),a['category'][:25],font=small,fill='#76543a')
 lines=[]; line=''
 for c in a['title']:
-    if d.textlength(line+c,font=f)>950: lines.append(line); line=c
+    if d.textlength(line+c,font=f)>780: lines.append(line); line=c
     else: line+=c
 lines.append(line)
 if len(lines)>6: raise ValueError('Title too long for cover')
@@ -97,7 +104,10 @@ s.article.clear(); s.article.append(BeautifulSoup(body,'html.parser')); cover=s.
 # Article visuals: native HTML, no external assets or scripts.
 style=s.new_tag('style'); style.string="""
 .journal-visual{margin:2rem 0;padding:1.2rem;border:1px solid #ecd8bc;border-radius:16px;background:#fff9ef;color:#302820;overflow-wrap:anywhere}.journal-visual ol{padding-left:1.5em}.journal-visual li{margin:.7em 0}.journal-visual figcaption{font-weight:700;margin-bottom:1em}.journal-bar{height:14px;background:#e69a37;border-radius:5px;min-width:0}.journal-chart-row{margin:1em 0}.journal-toc a{color:#854700}.journal-visual a{overflow-wrap:anywhere}
+
+main{max-width:860px;padding:42px 24px 64px}main h1{font-size:clamp(27px,4vw,39px);line-height:1.4;overflow-wrap:anywhere;margin:24px 0}main>small{display:inline-block;margin-top:24px;color:#854700;font-weight:700}article{font-size:17px;line-height:1.95}article h2{font-size:clamp(20px,3vw,25px);line-height:1.5;border-left:4px solid #df9029;padding-left:14px;margin:42px 0 18px}article p{margin:0 0 1.3em}article table{display:block;overflow-x:auto;max-width:100%;border-collapse:collapse}article td,article th{padding:10px;border:1px solid #e4d3bd}figure{margin-inline:0}.journal-meta{font-size:13px;color:#76543a;margin:0 0 20px}.journal-related{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;padding:0;list-style:none}.journal-related a{display:block;height:100%;box-sizing:border-box;padding:16px;border:1px solid #e5d2b9;border-radius:12px;background:#fffdf8;text-decoration:none;font-weight:650;overflow-wrap:anywhere}.journal-related a:hover{text-decoration:underline}.journal-cta{padding:28px;background:#fff0d8;border-radius:16px;margin-top:36px}.journal-cta a{display:inline-block;background:#994900;color:white;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:bold}.journal-cta h2{margin:0 0 12px;font-size:24px}.journal-line{width:100%;height:auto;display:block}.journal-visual{margin-inline:0}.journal-visual p{font-size:14px}.journal-related a small{display:block;margin-top:10px}@media(max-width:600px){main{padding:24px 18px 40px}article{font-size:16px}.journal-related{grid-template-columns:1fr}.journal-cta{padding:20px}.journal-visual{padding:12px}}
 """; s.head.append(style)
+meta=s.new_tag('p',attrs={'class':'journal-meta'}); meta.string='執筆：LaFS 編集部（AI生成・確認用）'; s.h1.insert_after(meta)
 headings=list(s.article.find_all('h2'))
 def panel(title, cls='journal-visual'):
     f=s.new_tag('figure'); f['class']=cls; cap=s.new_tag('figcaption'); cap.string=title; f.append(cap); return f
@@ -207,8 +217,19 @@ try:
         if indicator not in ('IT.NET.USER.ZS','SL.UEM.TOTL.ZS') or stats['url'] != f'https://data.worldbank.org/indicator/{indicator}?locations=JP' or not 2<=len(rows)<=5 or not all(type(y) is int and type(v) in (int,float) and 0<=v<=100 for y,v in rows): raise ValueError('Invalid statistics')
         f=panel('参考統計：'+stats['title'])
         note=s.new_tag('p'); note.string='対象：'+stats['population']+'。単位：%。施策の成果や因果関係を示すものではありません。'; f.append(note)
-        for year,value in rows:
-            row=s.new_tag('div'); row['class']='journal-chart-row'; t=s.new_tag('p'); t.string=f'{year}年：{value:.1f}%'; row.append(t); bar=s.new_tag('div'); bar['class']='journal-bar'; bar['style']=f'width:{value:.3f}%'; row.append(bar); f.append(row)
+        rows=sorted(rows)
+        svg=s.new_tag('svg',attrs={'viewBox':'0 0 360 200','class':'journal-line','role':'img','aria-label':stats['title']+' '+', '.join(f'{y}: {v:.1f}%' for y,v in rows)})
+        for tick in (0,25,50,75,100):
+            yy=160-tick*1.3
+            svg.append(s.new_tag('line',attrs={'x1':'38','x2':'348','y1':str(yy),'y2':str(yy),'stroke':'#e5d4be'}))
+            label=s.new_tag('text',attrs={'x':'32','y':str(yy+4),'text-anchor':'end','font-size':'10','fill':'#76543a'}); label.string=str(tick)+'%'; svg.append(label)
+        points=[(48+i*286/(len(rows)-1),160-v*1.3) for i,(y,v) in enumerate(rows)]
+        svg.append(s.new_tag('polyline',attrs={'points':' '.join(f'{x:.2f},{y:.2f}' for x,y in points),'fill':'none','stroke':'#b66b13','stroke-width':'2.5'}))
+        for (year,value),(x,y) in zip(rows,points):
+            svg.append(s.new_tag('circle',attrs={'cx':str(x),'cy':str(y),'r':'3.5','fill':'#b66b13'}))
+            for yy,txt in ((y-9,f'{value:.1f}%'),(180,str(year))):
+                label=s.new_tag('text',attrs={'x':str(x),'y':str(yy),'text-anchor':'middle','font-size':'10','fill':'#302820'}); label.string=txt; svg.append(label)
+        f.append(svg)
         note=s.new_tag('p'); note.string='出典：'+stats['provider']+'、取得日 '+stats['retrieved']+'。小数第1位に丸めて表示。 '; link=s.new_tag('a',href=stats['url']); link.string='元データ'; note.append(link); f.append(note); after_section(headings[0].get_text(),f)
         media_report.update(statistics_status='added',statistics_source=stats['url'],statistics_values=rows)
 except Exception as exc:
@@ -226,10 +247,18 @@ if a.get('sources'):
             raise ValueError('Missing verified source title')
         li=s.new_tag('li'); link=s.new_tag('a',href=u); link.string=source_title; li.append(link); ul.append(li)
     s.article.append(ul)
-h=s.new_tag('h2'); h.string='関連記事'; s.article.append(h); ul=s.new_tag('ul')
+h=s.new_tag('h2'); h.string='関連記事'; s.article.append(h); ul=s.new_tag('ul',attrs={'class':'journal-related'})
 for path in sorted((root/'column').glob('*/index.html'))[:3]:
     old=BeautifulSoup(path.read_text(),'html.parser'); li=s.new_tag('li'); link=s.new_tag('a',href='../'+path.parent.name+'/'); link.string=old.h1.get_text(); li.append(link); ul.append(li)
-s.article.append(ul); (folder/'index.html').write_text(str(s))
+s.article.append(ul)
+cta=s.new_tag('section',attrs={'class':'journal-cta'}); h=s.new_tag('h2'); h.string='ともに進み、事業の可能性を超えていく。'; cta.append(h)
+p=s.new_tag('p'); p.string='マーケティング戦略から実行・改善まで。貴社の課題に合わせた伴走支援を行います。'; cta.append(p)
+link=s.new_tag('a',href='../../#contact'); link.string='無料で相談する →'; cta.append(link)
+p=s.new_tag('p'); p.string='初回ヒアリング無料・全国対応'; cta.append(p)
+old_cta=s.main.find('a',href='../../#contact');
+if old_cta: old_cta.parent.replace_with(cta)
+else: s.main.append(cta)
+(folder/'index.html').write_text(str(s))
 e=html.escape; card=f'<article><small>{e(a["category"])}</small><h2><a href="{slug}/">{e(a["title"])}</a></h2><p>{e(a["description"])}</p></article>'
 path=out/'column/index.html'; text=path.read_text(); path.write_text(text.replace('<h1>コラム</h1>','<h1>コラム</h1>'+card,1))
 path=out/'index.html'; text=path.read_text(); marker='<div class="m88-layout">'; start=text.index(marker)+len(marker); end=text.index('<div class="m88-side">',start); feature=f'<a class="m88-feature" href="column/{slug}/"><div class="m88-cover m88-strategy"><img src="column/{slug}/cover.png" alt="" style="width:100%;height:100%;object-fit:cover"></div><div class="m88-caption"><span>{e(a["category"])} / 新着記事</span><h3>{e(a["title"])}</h3><p>{e(a["description"])}</p><b aria-hidden="true">↗</b></div></a>'; path.write_text(text[:start]+feature+text[end:])
