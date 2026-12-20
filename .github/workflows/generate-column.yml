@@ -18,36 +18,36 @@ jobs:
       - name: Generate and review LaFS article
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/generate_column.py
+
+      - name: Save draft and quality report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-column-review
+          path: |
+            column-draft.md
+            article.json
+            research.json
+            quality-report.json
+            review-history.json
+          retention-days: 14
+
+      - name: Install preview dependencies
+        if: success()
         run: |
-          python3 <<'PY'
-          import os
-          import json
-          import re
-          import html
-          import time
-          import subprocess
-          import urllib.request
-          import xml.etree.ElementTree as ET
-          from pathlib import Path
-          from datetime import datetime, timezone, timedelta
-          from email.utils import parsedate_to_datetime
-          from difflib import SequenceMatcher
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m pip install Pillow markdown bleach beautifulsoup4
 
-          MODEL = "gemini-3.1-flash-lite"
-          CONTACT = "https://lafstyle.jp/#contact"
+      - name: Render private review preview
+        if: success()
+        run: python3 scripts/render_column.py
 
-          BRAND = """
-          LaFS（ラフス）の公式事業情報：
-          ・長野県長野市を拠点に全国対応
-          ・累計支援先100以上
-          ・SNS運用実績120アカウント以上
-          ・SNS経由の累計売上増加1億円以上
-          ・最大年間広告運用額1.2億円
-          ・業種や業界を問わず支援
-          ・戦略立案から実行、分析、改善まで一気通貫で支援
-          ・初回ヒアリング無料
-          ・ブランドメッセージ：
-            ともに進み、事業の可能性を超えていく。
-
-          上記は承認済みの公式事業情報である。
-          記事に必要な場合のみ使用すること。
+      - name: Save website preview
+        if: success()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-journal-preview
+          path: journal-preview/
+          retention-days: 14
