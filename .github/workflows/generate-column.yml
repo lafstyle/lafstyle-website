@@ -10,6 +10,7 @@ on:
           - auto
           - stock
           - flow
+          - statistics
         default: auto
 
 permissions:
@@ -70,5 +71,5 @@ jobs:
           retention-days: 14
 
       - name: Record successful preview history
-        if: success()
+        if: success() && inputs.article_type != 'statistics'
         run: python3 scripts/journal_history.py record
