@@ -1,0 +1,76 @@
+name: LaFS Publication Approved
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Journal Automation run ID
+        required: true
+        type: string
+      approval:
+        description: Type PUBLISH only after reviewing the article
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lafs-journal-history
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.approval == 'PUBLISH'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.LAFS_PUBLISH_TOKEN }}
+      - name: Verify source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/generate-column.yml"'
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-column-review
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/review
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-journal-preview
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preview
+      - run: python3 -m pip install beautifulsoup4
+      - name: Build approved candidate
+        run: python3 scripts/stage_publication.py --root . --preview "$RUNNER_TEMP/preview" --review "$RUNNER_TEMP/review" --output "$RUNNER_TEMP/candidate" --approved > "$RUNNER_TEMP/result.json"
+      - name: Apply only candidate files
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, shutil, re
+          base=pathlib.Path(os.environ['RUNNER_TEMP']); result=json.loads((base/'result.json').read_text())
+          assert result['approved_candidate'] is True and result['statistics_test'] is False
+          files=result['files']; allowed={'index.html','column/index.html','sitemap.xml','llms.txt'}
+          for f in files:
+              assert f in allowed or re.fullmatch(r'column/journal-[0-9a-f]{12}/(?:index\.html|[\w-]+\.(?:png|jpg|jpeg|webp|svg))',f), f
+              p=pathlib.Path(f)
+              if f not in allowed: assert not p.exists(), f
+              assert not (base/'candidate'/f).is_symlink()
+          for f in files:
+              p=pathlib.Path(f); p.parent.mkdir(parents=True,exist_ok=True); shutil.copyfile(base/'candidate'/f,p)
+          PY
+          git add -- index.html column sitemap.xml llms.txt
+          git diff --cached --check
+          git config user.name 'LaFS Journal'
+          git config user.email 'actions@users.noreply.github.com'
+          git commit -m 'Publish approved LaFS Journal article'
+          git push origin HEAD:main
+      - name: Save publication candidate report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-publication-result
+          path: ${{ runner.temp }}/result.json
