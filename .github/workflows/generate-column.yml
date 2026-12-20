@@ -15,7 +15,7 @@ jobs:
       - name: Generate LaFS Journal draft
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-2.5-flash
+          GEMINI_MODEL: gemini-3.5-flash
         run: |
           python3 <<'PY'
           import os
@@ -84,7 +84,9 @@ jobs:
               with urllib.request.urlopen(request, timeout=300) as response:
                   result = json.load(response)
           except urllib.error.HTTPError as error:
-              raise SystemExit(f"Gemini API error: HTTP {error.code}")
+              detail = json.loads(error.read())
+              status = detail.get("error", {}).get("status", "UNKNOWN")
+              raise SystemExit(f"Gemini API error: HTTP {error.code} ({status})")
 
           candidates = result.get("candidates", [])
           if not candidates:
