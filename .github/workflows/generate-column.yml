@@ -7,23 +7,69 @@ permissions:
   contents: read
 
 jobs:
-  test-generation:
+  generate-column:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 10
 
     steps:
-      - name: Test Gemini text generation
+      - name: Generate LaFS Journal draft
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
+          python3 <<'PY'
+          import json
+
+          prompt = """
+          あなたはLaFS（ラフス）のマーケティング専門ライターです。
+
+          テーマ：
+          マーケティング施策を成果につなげるための戦略設計
+
+          記事制作条件：
+          ・日本語で2000〜3500文字
+          ・経営者、広報、マーケティング担当者向け
+          ・業種や業界を限定しない
+          ・専門性と分かりやすさを両立する
+          ・具体的な実践方法を盛り込む
+          ・一般論だけで終わらせない
+          ・架空の実績や統計を使用しない
+          ・確認できない最新情報を断定しない
+          ・過度な宣伝を避ける
+          ・検索意図を意識した見出し構成にする
+          ・LaFSの累計支援先は100以上と表記する
+          ・最後に自然な無料相談への導線を設ける
+
+          出力形式：
+          記事タイトル
+          メタディスクリプション
+          記事本文
+          要点のまとめ
+
+          Markdown形式で出力してください。
+          """
+
+          payload = {
+              "contents": [
+                  {"parts": [{"text": prompt}]}
+              ],
+              "generationConfig": {
+                  "temperature": 0.6,
+                  "maxOutputTokens": 8192
+              }
+          }
+
+          with open("request.json", "w", encoding="utf-8") as f:
+              json.dump(payload, f, ensure_ascii=False)
+          PY
+
           curl --silent --show-error \
             --connect-timeout 15 \
-            --max-time 60 \
+            --max-time 300 \
             -H "Content-Type: application/json" \
             -H "x-goog-api-key: $GEMINI_API_KEY" \
             -X POST \
             "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent" \
-            -d '{"contents":[{"parts":[{"text":"マーケティングとは何か、50文字以内で説明してください。"}]}],"generationConfig":{"maxOutputTokens":512}}' \
+            --data-binary @request.json \
             -o response.json \
             -w "HTTP status: %{http_code}\n"
 
@@ -39,13 +85,33 @@ jobs:
               print(error.get("message", "Unknown error"))
               raise SystemExit(1)
 
-          parts = result["candidates"][0]["content"]["parts"]
-          text = "".join(p.get("text", "") for p in parts
-                         if not p.get("thought", False))
+          candidates = result.get("candidates", [])
+          if not candidates:
+              raise SystemExit("No article generated")
 
-          if not text.strip():
-              raise SystemExit("No text generated")
+          candidate = candidates[0]
+          if candidate.get("finishReason") != "STOP":
+              raise SystemExit("Article generation incomplete")
 
-          print(text)
+          parts = candidate.get("content", {}).get("parts", [])
+          article = "\n".join(
+              p.get("text", "") for p in parts
+              if not p.get("thought", False)
+          ).strip()
+
+          if not article:
+              raise SystemExit("Empty article")
+
+          with open("column-draft.md", "w", encoding="utf-8") as f:
+              f.write(article)
+
           print("Generation successful")
+          print("Characters:", len(article))
           PY
+
+      - name: Save article draft
+        uses: actions/upload-artifact@v4
+        with:
+          name: lafs-column-draft
+          path: column-draft.md
+          retention-days: 7
