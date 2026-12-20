@@ -1,3 +1,19 @@
-HTTP status: 200
-Retrieved images: 5
-Pixabay API connection successful
+name: LaFS Pixabay API Test
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+  test-pixabay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test Pixabay API connection
+        env:
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
+        run: |
+          test -n "$PIXABAY_API_KEY" || exit 1
+          curl --fail --silent --show-error --max-time 30 --get 'https://pixabay.com/api/' --data-urlencode "key=$PIXABAY_API_KEY" --data-urlencode 'q=business meeting' --data-urlencode 'image_type=photo' --data-urlencode 'safesearch=true' --data-urlencode 'per_page=5' -o response.json
+          python3 -c 'import json; d=json.load(open("response.json")); n=len(d.get("hits", [])); print("Retrieved images:", n); assert n > 0; print("Pixabay API connection successful")'
