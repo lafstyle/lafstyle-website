@@ -1,0 +1,21 @@
+name: LaFS Journal Automation
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test-gemini:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Test Gemini API connection
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          curl --fail --silent --show-error \
+            -H "x-goog-api-key: $GEMINI_API_KEY" \
+            "https://generativelanguage.googleapis.com/v1beta/models" \
+            -o models.json
+          python3 -c "import json; print('\n'.join(m['name'] for m in json.load(open('models.json')).get('models', []) if 'generateContent' in m.get('supportedGenerationMethods', [])))"
