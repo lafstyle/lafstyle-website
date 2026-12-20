@@ -39,7 +39,13 @@ a=json.loads(Path(args.article).read_text()); report=json.loads(Path(args.report
 if report.get('automatic_checks_passed') is not True or report.get('title')!=a['title']: raise SystemExit('Quality gate not passed')
 for k in ('title','description','category','body'):
     if not isinstance(a.get(k),str) or not a[k].strip(): raise ValueError(k)
-if not 2000<=len(re.sub(r'\s+','',a['body']))<=3500: raise ValueError('Length')
+article_type = report.get('article_type', 'stock')
+if article_type not in ('stock', 'flow'):
+    raise ValueError('Invalid article type')
+minimum_length = 1800 if article_type == 'flow' else 2000
+body_length = len(re.sub(r'\s+', '', a['body']))
+if not minimum_length <= body_length <= 3500:
+    raise ValueError(f'Length: {article_type}, {body_length}, expected {minimum_length}-3500')
 research=json.loads(Path('research.json').read_text()); allowed={x['url'] for x in research['articles']}
 if any(u not in allowed or not u.startswith('https://') for u in a.get('sources',[])): raise ValueError('Source')
 slug='journal-'+hashlib.sha256(a['title'].encode()).hexdigest()[:12]; url='https://lafstyle.jp/column/'+slug+'/'
