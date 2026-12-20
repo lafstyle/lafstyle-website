@@ -346,7 +346,10 @@ today = datetime.now(jst).date()
 slot = ((today - date(2026, 1, 5)).days // 7 * 3 + min(today.weekday() // 2, 2)) % 10
 kind = choose_type(ledger)
 override = os.getenv("JOURNAL_TYPE", "")
-if override in ("stock", "flow"):
+statistics_test = override == "statistics"
+if statistics_test:
+    kind = "stock"
+elif override in ("stock", "flow"):
     kind = override
 if kind == "flow":
     articles[:] = unused_news([a for a in articles if len(a.get("primary_text", "")) >= 400], ledger)
@@ -364,7 +367,7 @@ if kind == "flow":
     print("Selected official announcement:", primary["title"], primary["date_iso"])
 if kind == "stock":
     topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization", "Digital adoption in Japan"]
-    topic = os.getenv("JOURNAL_TOPIC") or choose_topic(topics, ledger)
+    topic = "Digital adoption in Japan" if statistics_test else (os.getenv("JOURNAL_TOPIC") or choose_topic(topics, ledger))
     rules += "\nRequired focus: " + topic + ". Avoid generic data-driven analysis."
 rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式情報を最低1件引用し、発表日と実務への影響を明記する。stockの場合は長期的に有効な実践方法を中心にする。"
 rules += """
@@ -402,6 +405,10 @@ if kind == "stock" and topic in indicator_map:
 research["official_statistics"] = statistics
 save_json("research.json", research)
 
+if statistics_test and statistics["status"] != "available":
+    raise SystemExit("Statistics test failed: " + statistics.get("reason", "no data"))
+if statistics_test:
+    rules += "\n日本のインターネット利用動向を主題とし、日本企業のデジタル集客への示唆を解説する。タイトルにも日本のインターネット利用を明記する。"
 context = json.dumps(research, ensure_ascii=False)
 
 def chart_valid(chart, body):
@@ -710,7 +717,9 @@ report = {
     "title": article.get("title", ""),
     "article_type": kind,
     "history_version": "STEP35",
-    "revision_version": "STEP36C-REVISION",
+    "revision_version": "STEP36D",
+    "statistics_test": statistics_test,
+    "statistics_status": statistics["status"],
     "stock_topic": topic if kind == "stock" else None,
     "published_counts": {k: sum(x.get("article_type") == k for x in ledger["published"]) for k in ("stock", "flow")},
     "selected_announcement": {k: primary[k] for k in ("title", "url", "date_iso")} if primary else None,
