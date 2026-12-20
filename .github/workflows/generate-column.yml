@@ -7,114 +7,45 @@ permissions:
   contents: read
 
 jobs:
-  generate-column:
+  test-generation:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 3
 
     steps:
-      - name: Generate LaFS Journal draft
+      - name: Test Gemini text generation
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: gemini-3.5-flash
         run: |
+          curl --silent --show-error \
+            --connect-timeout 15 \
+            --max-time 60 \
+            -H "Content-Type: application/json" \
+            -H "x-goog-api-key: $GEMINI_API_KEY" \
+            -X POST \
+            "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent" \
+            -d '{"contents":[{"parts":[{"text":"マーケティングとは何か、50文字以内で説明してください。"}]}],"generationConfig":{"maxOutputTokens":512}}' \
+            -o response.json \
+            -w "HTTP status: %{http_code}\n"
+
           python3 <<'PY'
-          import os
           import json
-          import urllib.request
-          import urllib.error
 
-          prompt = """
-          あなたはLaFS（ラフス）のマーケティング専門ライターです。
+          with open("response.json", encoding="utf-8") as f:
+              result = json.load(f)
 
-          以下の条件で日本語のコラム記事を作成してください。
+          if "error" in result:
+              error = result["error"]
+              print(error.get("status", "UNKNOWN"))
+              print(error.get("message", "Unknown error"))
+              raise SystemExit(1)
 
-          テーマ：
-          中小企業がマーケティング施策を始める前に整理すべきこと
+          parts = result["candidates"][0]["content"]["parts"]
+          text = "".join(p.get("text", "") for p in parts
+                         if not p.get("thought", False))
 
-          制作条件：
-          ・2000〜3500文字を目安とする
-          ・経営者、広報、マーケティング担当者を対象とする
-          ・業種や業界を限定しない
-          ・専門性と分かりやすさを両立する
-          ・具体的な改善方法を提示する
-          ・一般論だけで終わらせない
-          ・架空の実績や統計データを使用しない
-          ・確認できない最新情報を断定しない
-          ・過度な宣伝やキーワードの羅列を避ける
-          ・SEOとAI検索を意識した見出し構成にする
-          ・LaFSの累計支援先は100以上と表記する
-          ・最後に自然な無料相談への導線を設ける
+          if not text.strip():
+              raise SystemExit("No text generated")
 
-          出力内容：
-          1. 記事タイトル
-          2. メタディスクリプション
-          3. 記事本文
-          4. 要点のまとめ
-
-          Markdown形式で出力してください。
-          """
-
-          model = os.environ["GEMINI_MODEL"]
-          url = (
-              "https://generativelanguage.googleapis.com"
-              f"/v1beta/models/{model}:generateContent"
-          )
-
-          payload = {
-              "contents": [
-                  {"parts": [{"text": prompt}]}
-              ],
-              "generationConfig": {
-                  "temperature": 0.6,
-                  "maxOutputTokens": 8192
-              }
-          }
-
-          request = urllib.request.Request(
-              url,
-              data=json.dumps(payload).encode("utf-8"),
-              headers={
-                  "Content-Type": "application/json",
-                  "x-goog-api-key": os.environ["GEMINI_API_KEY"]
-              },
-              method="POST"
-          )
-
-          try:
-              with urllib.request.urlopen(request, timeout=300) as response:
-                  result = json.load(response)
-          except urllib.error.HTTPError as error:
-              detail = json.loads(error.read())
-              status = detail.get("error", {}).get("status", "UNKNOWN")
-              raise SystemExit(f"Gemini API error: HTTP {error.code} ({status})")
-
-          candidates = result.get("candidates", [])
-          if not candidates:
-              raise SystemExit("No article generated")
-
-          candidate = candidates[0]
-          if candidate.get("finishReason") != "STOP":
-              raise SystemExit("Article generation incomplete")
-
-          parts = candidate.get("content", {}).get("parts", [])
-          article = "\n".join(
-              p.get("text", "") for p in parts
-              if not p.get("thought", False)
-          ).strip()
-
-          if not article:
-              raise SystemExit("Empty article")
-
-          with open("column-draft.md", "w", encoding="utf-8") as file:
-              file.write(article)
-
-          print("LaFS Journal draft generated successfully")
-          print("Characters:", len(article))
+          print(text)
+          print("Generation successful")
           PY
-
-      - name: Save article draft
-        uses: actions/upload-artifact@v4
-        with:
-          name: lafs-column-draft
-          path: column-draft.md
-          retention-days: 7
