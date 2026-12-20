@@ -5,6 +5,7 @@ import html
 import time
 import subprocess
 import urllib.request
+import urllib.error
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
@@ -393,8 +394,18 @@ if kind == "stock" and topic in indicator_map:
     try:
         endpoint = f"https://api.worldbank.org/v2/country/JPN/indicator/{indicator}?format=json&per_page=30"
         req = urllib.request.Request(endpoint, headers={"User-Agent": "LaFS-Journal/1.0"})
-        with urllib.request.urlopen(req, timeout=20) as response:
-            payload = json.loads(response.read(2000000))
+        for attempt, timeout in enumerate((30, 45, 60), 1):
+            try:
+                with urllib.request.urlopen(req, timeout=timeout) as response:
+                    payload = json.loads(response.read(2000000))
+                break
+            except (TimeoutError, urllib.error.URLError, ConnectionError) as exc:
+                if isinstance(exc, urllib.error.HTTPError) and exc.code not in (408, 429, 500, 502, 503, 504):
+                    raise
+                print(f"Statistics request {attempt}/3 failed: {type(exc).__name__}", flush=True)
+                if attempt == 3:
+                    raise
+                time.sleep(5 * attempt)
         rows = sorted({int(x["date"]): round(float(x["value"]), 1) for x in payload[1] if x.get("countryiso3code") == "JPN" and x.get("indicator", {}).get("id") == indicator and x.get("value") is not None and 0 <= float(x["value"]) <= 100 and int(x["date"]) <= today.year}.items())[-5:]
         if len(rows) < 2:
             raise ValueError("Insufficient observations")
