@@ -2,6 +2,15 @@ name: LaFS Journal Automation
 
 on:
   workflow_dispatch:
+    inputs:
+      article_type:
+        description: Article type
+        type: choice
+        options:
+          - auto
+          - stock
+          - flow
+        default: auto
 
 permissions:
   contents: read
@@ -17,6 +26,7 @@ jobs:
 
       - name: Generate and review LaFS article
         env:
+          JOURNAL_TYPE: ${{ inputs.article_type }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/generate_column.py
 
