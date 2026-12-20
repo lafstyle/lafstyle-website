@@ -612,7 +612,35 @@ def remove_unverified_chart(article):
         return ["Unverified chart omitted; article still requires full quality review"]
     return []
 
+def normalize_body_headings(article):
+    body = article.get("body")
+    title = article.get("title")
+    if not isinstance(body, str) or not isinstance(title, str):
+        return
+    lines = body.splitlines(keepends=True)
+    fence = None
+    result = []
+    for line in lines:
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            token = marker.group(1)
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = None
+            result.append(line)
+            continue
+        match = re.match(r"^#\s+([^\r\n]+)", line) if fence is None else None
+        if match:
+            heading = re.sub(r"\s+#+\s*$", "", match.group(1)).strip()
+            if heading == title.strip():
+                continue
+            line = "#" + line
+        result.append(line)
+    article["body"] = "".join(result)
+
 for attempt in range(4):
+    normalize_body_headings(article)
     visual_warnings = remove_unverified_chart(article)
     if statistics_test:
         article["chart"] = None
