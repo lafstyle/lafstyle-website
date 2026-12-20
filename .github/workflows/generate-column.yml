@@ -13,7 +13,11 @@ on:
         default: auto
 
 permissions:
-  contents: read
+  contents: write
+
+concurrency:
+  group: lafs-journal-history
+  cancel-in-progress: false
 
 jobs:
   generate-column:
@@ -23,6 +27,9 @@ jobs:
     steps:
       - name: Checkout website
         uses: actions/checkout@v5
+
+      - name: Restore journal history
+        run: python3 scripts/journal_history.py restore
 
       - name: Generate and review LaFS article
         env:
@@ -61,3 +68,7 @@ jobs:
           name: lafs-journal-preview
           path: journal-preview/
           retention-days: 14
+
+      - name: Record successful preview history
+        if: success()
+        run: python3 scripts/journal_history.py record
