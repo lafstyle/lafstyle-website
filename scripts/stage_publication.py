@@ -34,6 +34,9 @@ def build(root, preview, review, output, approved=False):
                 data.update(datePublished=now,dateModified=now)
                 tag.string=json.dumps(data,ensure_ascii=False).replace('<','\\u003c')
         date_tag=s.new_tag('p', attrs={'class':'journal-publication-date'}); date_tag.string='公開日：'+now[:10]; s.h1.insert_after(date_tag)
+        for meta in s.select('p.journal-meta'):
+            meta.clear()
+            meta.append('執筆：LaFS 編集部（AI生成）')
         for t in s.find_all(string=lambda x: x and '確認用' in x):
             if t.parent.name not in ('script','style'): t.replace_with(str(t).replace('確認用',''))
     (output/rel/'index.html').write_text(str(s))
