@@ -346,6 +346,15 @@ if kind == "flow":
     save_json("research.json", research)
 if kind == "flow" and not articles:
     raise SystemExit("No recent official sources for flow article")
+primary = None
+if kind == "flow":
+    # Prefer marketing-specific official feeds, then rotate among recent candidates.
+    candidates = sorted(articles, key=lambda a: (a["source"] in ("Google Ads", "Microsoft Advertising", "Google Search Central"), a["date_iso"]), reverse=True)
+    pool = [a for a in candidates if a["source"] in ("Google Ads", "Microsoft Advertising", "Google Search Central")] or candidates
+    primary = pool[(int(os.getenv("GITHUB_RUN_NUMBER", "1")) - 1) % len(pool)]
+    articles[:] = [primary]
+    save_json("research.json", research)
+    print("Selected official announcement:", primary["title"], primary["date_iso"])
 if kind == "stock":
     topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization"]
     topic = os.getenv("JOURNAL_TOPIC") or topics[(int(os.getenv("GITHUB_RUN_NUMBER", str(today.toordinal()))) - 1) % len(topics)]
@@ -361,6 +370,8 @@ rules += """
 if kind == "flow":
     rules += "\n最新の公式発表を記事の主題とし、タイトルに具体的な製品名・変更点を含める。冒頭で発表日（YYYY-MM-DD）、発表主体、変更内容を説明し、従来との差、対象者、利用条件、実務への影響、今すぐ行う手順を中心に構成する。一般論は補足に限定。未確認の提供地域・料金・開始日は断定しない。"
 rules += "\n数値例が有用な場合はchartにのみ構造化数値を入れ、対応するH2本文に独立行 [[LAFS_CHART]] を1回置く。数値例の列挙はシステムが挿入するので重複記載しない。仮定値を実績や統計と混同しない。不要ならchart=nullとしマーカーも置かない。"
+if primary:
+    rules += "\nUse only the selected official announcement as the main subject. Include its exact product or feature name in the title and first section. Do not substitute generic marketing advice. Required JSON field: news_anchor (a short exact product or feature name copied from the source text, not a generic term). The same news_anchor must appear verbatim in title and opening section. Include the selected source URL in sources and its date in the opening section."
 context = json.dumps(research, ensure_ascii=False)
 
 def chart_valid(chart, body):
@@ -451,6 +462,14 @@ def validate(article):
             errors.append("既存記事とタイトルが類似")
 
     if kind == "flow":
+        opening = re.split(r"(?m)^## +", body, maxsplit=2)
+        opening = "\n".join(opening[:2])
+        anchor = article.get("news_anchor")
+        evidence = primary["title"] + " " + primary["primary_text"]
+        if not isinstance(anchor, str) or not 3 <= len(anchor.strip()) <= 100 or anchor.casefold() not in evidence.casefold() or anchor.casefold() not in title.casefold() or anchor.casefold() not in opening.casefold() or anchor.casefold().strip() in {"google", "meta", "microsoft", "ai", "marketing", "sns", "google analytics"}:
+            errors.append("Use a specific source-grounded feature name in title and opening section (news_anchor)")
+        if primary["url"] not in sources or primary["date_iso"] not in opening:
+            errors.append("Selected announcement URL and date required in sources and opening respectively")
         if not sources:
             errors.append("Flow article requires official source")
         elif not any(x.get("date_iso") and x["date_iso"] in body for x in articles if x["url"] in sources):
@@ -493,6 +512,10 @@ def remove_unverified_chart(article):
                 if not all(type(v) in (int,float) and 0 <= v < 1e12 for v in values): raise ValueError()
                 if not re.fullmatch(r"[%％円件人回分秒]|万円",unit): raise ValueError()
                 block = "説明用の仮定値（実績・統計ではありません）。\n\n" + "\n".join(f"- {label}: {format(value,'.12g')} {unit}" for label,value in zip(labels,values))
+                sections = re.split(r"(?m)^## +", body)
+                matching = [x.partition("\n")[0].strip() for x in sections[1:] if marker in x.partition("\n")[2]]
+                if len(matching) != 1: raise ValueError()
+                chart["heading"] = matching[0]
                 candidate = body.replace(marker,block)
                 if chart_valid(chart,candidate):
                     article["body"] = candidate
@@ -643,6 +666,7 @@ for attempt in range(4):
 report = {
     "title": article.get("title", ""),
     "article_type": kind,
+    "selected_announcement": {k: primary[k] for k in ("title", "url", "date_iso")} if primary else None,
     "primary_sources_available": sum(bool(a.get("primary_text")) for a in articles),
     "characters": length,
     "sources": article.get("sources", []),
