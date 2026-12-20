@@ -448,6 +448,20 @@ def chart_valid(chart, body):
             return False
     return True
 
+def verified_statistics_url(stats):
+    if not isinstance(stats, dict) or stats.get("status") != "available":
+        return None
+    indicator = stats.get("indicator")
+    if indicator not in ("IT.NET.USER.ZS", "SL.UEM.TOTL.ZS"):
+        return None
+    expected = f"https://data.worldbank.org/indicator/{indicator}?locations=JP"
+    rows = stats.get("rows")
+    if stats.get("url") != expected or not isinstance(rows, list) or not 2 <= len(rows) <= 5:
+        return None
+    if not all(isinstance(row, (list, tuple)) and len(row) == 2 and type(row[0]) is int and type(row[1]) in (int, float) and 0 <= row[1] <= 100 for row in rows):
+        return None
+    return expected
+
 def validate(article):
     errors = []
 
@@ -491,6 +505,9 @@ def validate(article):
         errors.append("問い合わせリンクが重複")
 
     allowed = {a["url"] for a in articles}
+    stats_url = verified_statistics_url(statistics)
+    if stats_url:
+        allowed.add(stats_url)
 
     if not isinstance(sources, list):
         errors.append("出典形式が不適切")
@@ -597,6 +614,9 @@ def remove_unverified_chart(article):
 
 for attempt in range(4):
     visual_warnings = remove_unverified_chart(article)
+    if statistics_test:
+        article["chart"] = None
+        visual_warnings.append("Official statistics chart prioritized in preview")
     errors, length = validate(article)
     score = None
     suggestions = []
@@ -728,7 +748,7 @@ report = {
     "title": article.get("title", ""),
     "article_type": kind,
     "history_version": "STEP35",
-    "revision_version": "STEP36D",
+    "revision_version": "STEP36E",
     "statistics_test": statistics_test,
     "statistics_status": statistics["status"],
     "stock_topic": topic if kind == "stock" else None,
