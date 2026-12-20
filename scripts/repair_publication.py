@@ -3,6 +3,8 @@ import argparse, copy, json, os, re, urllib.request
 from pathlib import Path
 from audit_publication import audit, independent_review, CHECKS
 import subprocess, shutil
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 MAX_REPAIRS = 2
 
@@ -63,16 +65,37 @@ def rescore(article,evidence):
     if type(result.get('score')) is not int or not 0<=result['score']<=100 or not isinstance(result.get('blocking_issues'),list) or any(not isinstance(x,str) for x in result['blocking_issues']): raise ValueError('Invalid score schema')
     return result
 
+def normalize_known_issues(article):
+    result=copy.deepcopy(article)
+    replacements={
+        'ROAS）を直接的に高める施策となります':'ROAS）の改善につながる可能性があります',
+        '成果を最大化させます':'成果の改善につながる可能性があります',
+        '最も高い成果を生むでしょう':'成果につながる可能性があります',
+    }
+    patches=[]
+    for field in ('body','description'):
+        original=result[field]
+        for old,new in replacements.items():
+            original=original.replace(old,new)
+        if field=='body':
+            original=re.sub(r'(1\.5\s*[%％].{0,100}2\.5\s*[%％].{0,100})1\s*[%％]の差',r'\g<1>1ポイントの差',original,flags=re.S)
+        if original!=result[field]:
+            patches.append({'field':field,'old':result[field],'new':original})
+    return apply_patches(result,patches) if patches else result
+
 def run(article, report, research, today=None, patcher=request_patch, reviewer=independent_review, scorer=rescore):
     result={'publication_allowed':False,'human_review_required':True,'status':'blocked','attempts':[],'original_score':report.get('history',[{}])[-1].get('score'),'revised_score':None}
+    today=today or datetime.now(ZoneInfo("Asia/Tokyo")).date()
     current=copy.deepcopy(article)
     for attempt in range(MAX_REPAIRS+1):
+        current=normalize_known_issues(current)
         issues,evidence=audit(current,report,research,today)
         issues=detailed_issues(current,issues)
         evidence = evidence + [{'visual_policy': 'Preview renderer creates original typographic covers, related thumbnails and diagrams locally. External photo retrieval is disabled for repaired previews. This is a rendering policy, not a claim of legal clearance.'}]
         entry={'attempt':attempt,'issues':issues}; result['attempts'].append(entry)
         hard = ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')
         if any(x in issues for x in hard): break
+        evidence=evidence+[{'review_date':today.isoformat()}]
         ai=reviewer(current,evidence); entry['independent_review']=ai
         if not issues:
             if all(v=='pass' for v in ai['checks'].values()) and not ai['issues']:
