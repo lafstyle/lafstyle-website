@@ -59,6 +59,16 @@
       "stock_topic": "Lead nurturing",
       "announcement_url": null,
       "photo_source": null
+    },
+    {
+      "run_id": "50623877453",
+      "date": "2026-12-20T12:17:22.531813+00:00",
+      "title": "YouTube Adsでの「UCP checkout」導入：動画視聴から購買までの摩擦を最小化する戦略",
+      "description": "2026年12月10日に発表されたYouTube AdsにおけるUCP checkoutの導入について、その仕組みとマーケティング実務への影響を解説。動画視聴から購入までの導線を短縮し、離脱を防ぐための具体的な活用手順を紹介します。",
+      "article_type": "flow",
+      "stock_topic": null,
+      "announcement_url": "https://blog.google/products-and-platforms/products/shopping/ucp-checkout-expansion/",
+      "photo_source": null
     }
   ],
   "published": [
