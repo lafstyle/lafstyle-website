@@ -164,6 +164,8 @@ for item in articles:
     except Exception as e:
         print('Primary source unavailable:',type(e).__name__)
 
+from journal_history import load_history, choose_type, choose_topic, unused_news
+ledger = load_history()
 existing = []
 
 for path in Path("column").rglob("*.html"):
@@ -186,6 +188,7 @@ for path in Path("column").rglob("*.html"):
             "content": clean(text)[:5000]
         })
 
+existing.extend({"title": x["title"], "path": "generation-history", "content": x.get("description", "")} for x in ledger["generated"] if x.get("title"))
 research = {
     "articles": articles,
     "existing_columns": existing
@@ -337,12 +340,12 @@ from datetime import date
 jst = timezone(timedelta(hours=9))
 today = datetime.now(jst).date()
 slot = ((today - date(2026, 1, 5)).days // 7 * 3 + min(today.weekday() // 2, 2)) % 10
-kind = "flow" if slot in (1, 3, 6, 8) and articles else "stock"
+kind = choose_type(ledger)
 override = os.getenv("JOURNAL_TYPE", "")
 if override in ("stock", "flow"):
     kind = override
 if kind == "flow":
-    articles[:] = [a for a in articles if len(a.get("primary_text", "")) >= 400]
+    articles[:] = unused_news([a for a in articles if len(a.get("primary_text", "")) >= 400], ledger)
     save_json("research.json", research)
 if kind == "flow" and not articles:
     raise SystemExit("No recent official sources for flow article")
@@ -357,7 +360,7 @@ if kind == "flow":
     print("Selected official announcement:", primary["title"], primary["date_iso"])
 if kind == "stock":
     topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization"]
-    topic = os.getenv("JOURNAL_TOPIC") or topics[(int(os.getenv("GITHUB_RUN_NUMBER", str(today.toordinal()))) - 1) % len(topics)]
+    topic = os.getenv("JOURNAL_TOPIC") or choose_topic(topics, ledger)
     rules += "\nRequired focus: " + topic + ". Avoid generic data-driven analysis."
 rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式情報を最低1件引用し、発表日と実務への影響を明記する。stockの場合は長期的に有効な実践方法を中心にする。"
 rules += """
@@ -666,6 +669,9 @@ for attempt in range(4):
 report = {
     "title": article.get("title", ""),
     "article_type": kind,
+    "history_version": "STEP35",
+    "stock_topic": topic if kind == "stock" else None,
+    "published_counts": {k: sum(x.get("article_type") == k for x in ledger["published"]) for k in ("stock", "flow")},
     "selected_announcement": {k: primary[k] for k in ("title", "url", "date_iso")} if primary else None,
     "primary_sources_available": sum(bool(a.get("primary_text")) for a in articles),
     "characters": length,
