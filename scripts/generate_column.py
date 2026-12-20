@@ -419,7 +419,16 @@ history = []
 passed = False
 length = 0
 
+def remove_unverified_chart(article):
+    body = article.get("body")
+    chart = article.get("chart")
+    if chart is not None and (not isinstance(body, str) or not chart_valid(chart, body)):
+        article["chart"] = None
+        return ["Unverified chart omitted; article still requires full quality review"]
+    return []
+
 for attempt in range(4):
+    visual_warnings = remove_unverified_chart(article)
     errors, length = validate(article)
     score = None
     suggestions = []
@@ -497,7 +506,8 @@ for attempt in range(4):
         "characters": length,
         "score": score,
         "issues": errors,
-        "suggestions": suggestions
+        "suggestions": suggestions,
+        "visual_warnings": visual_warnings
     })
 
     print(
