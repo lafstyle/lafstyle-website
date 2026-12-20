@@ -1,6 +1,8 @@
 name: LaFS Journal Automation
 
 on:
+  schedule:
+    - cron: '0 21 * * 0,2,4'
   workflow_dispatch:
     inputs:
       article_type:
@@ -32,9 +34,28 @@ jobs:
       - name: Restore journal history
         run: python3 scripts/journal_history.py restore
 
+      - name: Register first verified publication
+        run: |
+          python3 - <<'PYCODE'
+          import sys, urllib.request
+          from pathlib import Path
+          sys.path.insert(0, 'scripts')
+          from journal_history import load_history, record_published
+          run = '50615593646'
+          if not any(x.get('run_id') == run for x in load_history()['published']):
+              title = 'リードナーチャリングの最適解：見込み客を「顧客」へ育てるための戦略的アプローチ'
+              url = 'https://lafstyle.jp/column/journal-c33e6f436907/'
+              if title not in Path('column/journal-c33e6f436907/index.html').read_text():
+                  raise ValueError('First publication missing from main')
+              with urllib.request.urlopen(url, timeout=30) as response:
+                  if title not in response.read().decode('utf-8'):
+                      raise ValueError('First publication not verified live')
+              record_published(run, url, title)
+          PYCODE
+
       - name: Generate and review LaFS article
         env:
-          JOURNAL_TYPE: ${{ inputs.article_type }}
+          JOURNAL_TYPE: ${{ inputs.article_type || 'auto' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/generate_column.py
 
