@@ -132,6 +132,35 @@ for source, url in feeds.items():
     except Exception as e:
         print("Unavailable:", source, str(e))
 
+# Fetch primary article text only from known official hosts.
+from urllib.parse import urlparse
+from html.parser import HTMLParser
+class ArticleText(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.depth=0; self.parts=[]
+    def handle_starttag(self, tag, attrs):
+        if tag in ('article','main'): self.depth += 1
+    def handle_endtag(self, tag):
+        if tag in ('article','main'): self.depth=max(0,self.depth-1)
+    def handle_data(self, data):
+        if self.depth and data.strip(): self.parts.append(data.strip())
+
+def official(url):
+    u=urlparse(url); h=u.hostname or ''
+    return u.scheme=='https' and any(h==d or h.endswith('.'+d) for d in ('google.com','blog.google','fb.com','microsoft.com'))
+
+for item in articles:
+    item['primary_text']=''
+    if not official(item['url']): continue
+    try:
+        req=urllib.request.Request(item['url'],headers={'User-Agent':'LaFS-Journal/1.0'})
+        with urllib.request.urlopen(req,timeout=12) as r:
+            if not official(r.geturl()): continue
+            parser=ArticleText(); parser.feed(r.read(2000000).decode('utf-8','replace'))
+        item['primary_text']=' '.join(parser.parts)[:6500]
+    except Exception as e:
+        print('Primary source unavailable:',type(e).__name__)
+
 existing = []
 
 for path in Path("column").rglob("*.html"):
@@ -291,6 +320,9 @@ kind = "flow" if slot in (1, 3, 6, 8) and articles else "stock"
 override = os.getenv("JOURNAL_TYPE", "")
 if override in ("stock", "flow"):
     kind = override
+if kind == "flow":
+    articles[:] = [a for a in articles if len(a.get("primary_text", "")) >= 400]
+    save_json("research.json", research)
 if kind == "flow" and not articles:
     raise SystemExit("No recent official sources for flow article")
 if kind == "stock":
@@ -422,13 +454,13 @@ length = 0
 def remove_unverified_chart(article):
     body = article.get("body")
     chart = article.get("chart")
-    if chart is not None and isinstance(body, str) and not chart_valid(chart, body):
+    if isinstance(body, str) and (chart is None or not chart_valid(chart, body)):
         # Recover only explicit, labelled hypothetical pairs from the body.
         for section in re.split(r"(?m)^## +", body)[1:]:
             heading, _, content = section.partition("\n")
             if not any(x in content for x in ("仮定", "仮想", "架空")):
                 continue
-            pairs = re.findall(r"(?m)^\s*[-*]\s+([^:：\n]+)[:：]\s*(\d+(?:\.\d+)?)\s*(%|円|件|人)\s*$", content)
+            pairs = re.findall(r"(?m)^\s*(?:[-*]\s+)?([^:：\n]+)[:：]\s*(\d+(?:\.\d+)?)\s*(%|円|件|人)\s*$", content)
             if 2 <= len(pairs) <= 6 and len({x[2] for x in pairs}) == 1:
                 candidate = dict(heading=heading.strip(), title="説明用の数値例", labels=[x[0].strip() for x in pairs], values=[float(x[1]) for x in pairs], unit=pairs[0][2])
                 if chart_valid(candidate, body):
@@ -561,6 +593,7 @@ for attempt in range(4):
 report = {
     "title": article.get("title", ""),
     "article_type": kind,
+    "primary_sources_available": sum(bool(a.get("primary_text")) for a in articles),
     "characters": length,
     "sources": article.get("sources", []),
     "existing_columns_checked": len(existing),

@@ -1,0 +1,63 @@
+name: LaFS Journal Automation
+
+on:
+  workflow_dispatch:
+    inputs:
+      article_type:
+        description: Article type
+        type: choice
+        options:
+          - auto
+          - stock
+          - flow
+        default: auto
+
+permissions:
+  contents: read
+
+jobs:
+  generate-column:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout website
+        uses: actions/checkout@v5
+
+      - name: Generate and review LaFS article
+        env:
+          JOURNAL_TYPE: ${{ inputs.article_type }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/generate_column.py
+
+      - name: Save draft and quality report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-column-review
+          path: |
+            column-draft.md
+            article.json
+            research.json
+            quality-report.json
+            review-history.json
+          retention-days: 14
+
+      - name: Install preview dependencies
+        if: success()
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m pip install Pillow markdown bleach beautifulsoup4
+
+      - name: Render private review preview
+        if: success()
+        run: python3 scripts/render_column.py
+
+      - name: Save website preview
+        if: success()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-journal-preview
+          path: journal-preview/
+          retention-days: 14
