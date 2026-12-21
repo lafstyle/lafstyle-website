@@ -1,3 +1,4 @@
+from journal_http import fetch_json, request_with_retry, RequestFailure
 import os
 import json
 import re
@@ -233,24 +234,8 @@ def _generate_once(prompt, temperature=0.5, schema=None):
 
     save_json("request.json", payload)
 
-    response = subprocess.run(
-        [
-            "curl",
-            "--silent",
-            "--show-error",
-            "--connect-timeout", "15",
-            "--max-time", "180",
-            "-H", "Content-Type: application/json",
-            "-H", "x-goog-api-key: " + os.environ["GEMINI_API_KEY"],
-            "--data-binary", "@request.json",
-            url
-        ],
-        capture_output=True,
-        text=True,
-        check=True
-    )
-
-    result = json.loads(response.stdout)
+    req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type": "application/json", "x-goog-api-key": os.environ["GEMINI_API_KEY"]})
+    result = fetch_json(req, timeout=180)
 
     if "error" in result:
         error = result["error"]

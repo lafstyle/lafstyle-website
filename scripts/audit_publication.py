@@ -1,4 +1,5 @@
 """Independent advisory gate. Never publishes or overrides human review."""
+from journal_http import fetch_json, request_with_retry, RequestFailure
 import argparse, json, os, re, urllib.request
 from pathlib import Path
 from datetime import date, timedelta, datetime
@@ -92,7 +93,7 @@ def extract_rollout_facts(evidence):
             request_prompt += '\nPrevious extraction failed validation. Copy exact contiguous excerpts without paraphrasing or ellipses. Correct all errors: '+json.dumps(diagnostics[-1],ensure_ascii=False)
         payload={'contents':[{'parts':[{'text':request_prompt}]}],'generationConfig':{'temperature':0,'responseMimeType':'application/json','maxOutputTokens':8192}}
         req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})
-        with urllib.request.urlopen(req,timeout=120) as res: data=json.load(res)
+        data=fetch_json(req, timeout=120)
         c=data['candidates'][0]
         if c.get('finishReason')!='STOP': raise ValueError('Incomplete fact extraction')
         try:
@@ -152,7 +153,7 @@ def _independent_review_once(a,evidence, clarification=""):
     prompt += clarification
     payload={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'temperature':0,'responseMimeType':'application/json','maxOutputTokens':4096}}
     req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})
-    with urllib.request.urlopen(req,timeout=120) as res: data=json.load(res)
+    data=fetch_json(req, timeout=120)
     c=data['candidates'][0]
     if c.get('finishReason')!='STOP': raise ValueError('Incomplete review')
     result=json.loads(''.join(p.get('text','') for p in c['content']['parts'] if not p.get('thought')))

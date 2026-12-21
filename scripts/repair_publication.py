@@ -1,4 +1,5 @@
 """Repair candidates only. Never publishes or grants approval."""
+from journal_http import fetch_json, request_with_retry, RequestFailure
 import argparse, copy, json, os, re, urllib.request
 from pathlib import Path
 from audit_publication import audit, independent_review, CHECKS, refresh_sources, article_digest, extract_rollout_facts
@@ -21,7 +22,7 @@ def request_patch(article, evidence, issues):
         prompt += "\nFor evergreen strategy, do not insert regional availability caveats unless the article actually discusses a region-limited feature. Remove unsupported numerical rules and unsupported LaFS outcome claims. Do not invent replacement citations; if existing evidence is irrelevant, leave the article blocked."
     payload={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'temperature':0,'responseMimeType':'application/json','maxOutputTokens':4096,'responseSchema':{'type':'OBJECT','properties':{'patches':{'type':'ARRAY','items':{'type':'OBJECT','properties':{k:{'type':'STRING'} for k in ('field','old','new')},'required':['field','old','new']}}},'required':['patches']}}}
     req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})
-    with urllib.request.urlopen(req,timeout=90) as res: data=json.load(res)
+    data=fetch_json(req, timeout=90)
     if not isinstance(data.get('candidates'),list) or not data['candidates']: raise ValueError('Gemini returned no candidates')
     c=data['candidates'][0]
     if c.get('finishReason')!='STOP': raise ValueError('Incomplete repair')
@@ -84,7 +85,7 @@ def rescore(article,evidence):
             'Return JSON with integer score 0-100 and blocking_issues array of strings. '+json.dumps(dict(article=article,evidence=evidence),ensure_ascii=False))
     payload={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'temperature':0,'responseMimeType':'application/json','maxOutputTokens':4096}}
     req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})
-    with urllib.request.urlopen(req,timeout=120) as res: data=json.load(res)
+    data=fetch_json(req, timeout=120)
     c=data['candidates'][0]
     if c.get('finishReason')!='STOP': raise ValueError('Incomplete score')
     result=json.loads(''.join(p.get('text','') for p in c['content']['parts'] if not p.get('thought')))
@@ -187,6 +188,7 @@ def main():
         progress=args.output/'repair-progress.json'
         result=json.loads(progress.read_text()) if progress.exists() else {}
         result.update(publication_allowed=False,human_review_required=True,status='blocked',error=type(exc).__name__,detail=detail,function=frame.name,line=frame.lineno)
+        if isinstance(exc, RequestFailure): result.update(http_status=exc.status, request_attempts=exc.attempts, detail=str(exc))
         print('Repair blocked:',result['error'],result['function'],result['line'])
     (args.output/'repair-result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)); print(result['status'])
 if __name__=='__main__': main()
