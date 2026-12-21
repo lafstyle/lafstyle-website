@@ -1,10 +1,16 @@
-from journal_design import decorate, card as design_card
+from journal_design import decorate, card as design_card, category as design_category, copy_for
 """Offline publication candidate builder. Never writes to the source or pushes Git."""
 import argparse, hashlib, html, json, re, shutil
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from bs4 import BeautifulSoup
 import xml.etree.ElementTree as ET
+
+def home_cover(category, copy):
+    cat=design_category(category)
+    palettes={'戦略':('#392c20','linear-gradient(135deg,#fff5e4 35%,#fff1d7 52%,#e9aa55 73%,#f9e3c2 92%)'),'SNS':('#233b4b','linear-gradient(135deg,#f0f8fc 35%,#dcecf5 65%,#8ab6d0)'), '採用':('#293d27','linear-gradient(135deg,#f5f8ef 35%,#e0ebd8 65%,#a0ba91)')}
+    ink,art=palettes[cat]; e=html.escape
+    return f'<div class="m88-cover m88-unified" style="--home-art:{art};--home-ink:{ink}"><span class="m88-brand">LaFS JOURNAL / {e(cat)}</span><strong class="m88-copy">{e(copy)}</strong><small>lafstyle.jp</small></div>'
 
 def build(root, preview, review, output, approved=False):
     a=json.loads((review/'article.json').read_text()); r=json.loads((review/'quality-report.json').read_text())
@@ -50,7 +56,7 @@ def build(root, preview, review, output, approved=False):
     text=(root/'index.html').read_text(); marker='<div class="m88-layout">'
     if text.count(marker)!=1: raise ValueError('Home marker')
     start=text.index(marker)+len(marker); end=text.index('<div class="m88-side">',start)
-    feature=f'<a class="m88-feature" href="{rel}/"><div class="m88-cover m88-strategy"><img src="{rel}/cover.png" alt="" style="width:100%;height:100%;object-fit:cover"></div><div class="m88-caption"><span>{cat} / 新着記事</span><h3>{title}</h3><p>{desc}</p><b aria-hidden="true">↗</b></div></a>'
+    feature=f'<a class="m88-feature" href="{rel}/">{home_cover(a["category"],copy_for(a["title"]))}<div class="m88-caption"><span>{cat} / 新着記事</span><h3>{title}</h3><p>{desc}</p><b aria-hidden="true">↗</b></div></a>'
     (output/'index.html').write_text(text[:start]+feature+text[end:])
     text=(root/'sitemap.xml').read_text(); ET.fromstring(text)
     if url in text or text.count('</urlset>')!=1: raise ValueError('Sitemap duplicate or marker')
