@@ -82,6 +82,13 @@ def apply_partial(article, patches, diagnostics):
     current=article
     for i, patch in enumerate(patches):
         try:
+            # Recover only a unique match differing by Markdown bold markers.
+            if isinstance(patch,dict) and patch.get('field') in ('body','description') and isinstance(patch.get('old'),str) and patch['old'] and current[patch['field']].count(patch['old'])==0:
+                old=patch['old']
+                pattern=r'(?<!\*)\*\*'+re.escape(old.split('\n',1)[0])+r'\*\*'+re.escape('\n'+old.split('\n',1)[1]) if '\n' in old else None
+                matches=list(re.finditer(pattern,current[patch['field']])) if pattern else []
+                if len(matches)==1 and patch.get('new','').split('\n',1)[0]==old.split('\n',1)[0]:
+                    patch=dict(patch,old=matches[0].group(),new='**'+patch['new'].split('\n',1)[0]+'**\n'+patch['new'].split('\n',1)[1])
             updated=apply_patches(current,[patch])
         except (ValueError, KeyError, TypeError) as exc:
             reason=str(exc)
@@ -151,7 +158,11 @@ def normalize_known_issues(article):
             original=re.sub(r'(1\.5\s*[%％].{0,100}2\.5\s*[%％].{0,100})1\s*[%％]の差',r'\g<1>1ポイントの差',original,flags=re.S)
         if original!=result[field]:
             patches.append({'field':field,'old':result[field],'new':original})
-    return apply_patches(result,patches) if patches else result
+    result=apply_patches(result,patches) if patches else result
+    chart=result.get('chart')
+    if chart and chart_valid(chart,result['body']) and isinstance(chart.get('title'),str):
+        chart['title']=chart['title'].replace('期待値','仮定値').replace('予測値','仮定値')
+    return result
 
 def run(article, report, research, today=None, patcher=request_patch, reviewer=independent_review, scorer=rescore, fetcher=refresh_sources, checkpoint=None, fact_extractor=extract_rollout_facts):
     result={'publication_allowed':False,'human_review_required':True,'status':'blocked','attempts':[],'original_score':report.get('history',[{}])[-1].get('score'),'revised_score':None}
