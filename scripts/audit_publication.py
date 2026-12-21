@@ -76,8 +76,26 @@ def extract_rollout_facts(evidence):
     with urllib.request.urlopen(req,timeout=120) as res: data=json.load(res)
     c=data['candidates'][0]
     if c.get('finishReason')!='STOP': raise ValueError('Incomplete fact extraction')
-    facts=json.loads(''.join(p.get('text','') for p in c['content']['parts'] if not p.get('thought')))['facts']
+    facts=parse_rollout_response(c)
     return validate_rollout_facts(facts,evidence)
+
+
+def parse_rollout_response(candidate):
+    content=candidate.get('content')
+    parts=content.get('parts') if isinstance(content,dict) else None
+    if not isinstance(parts,list): raise ValueError('Invalid rollout response parts')
+    chunks=[]
+    for part in parts:
+        if not isinstance(part,dict): raise ValueError('Invalid rollout response part')
+        if part.get('thought'): continue
+        value=part.get('text')
+        if value is None: continue
+        if not isinstance(value,str): raise ValueError('Invalid rollout response text')
+        chunks.append(value)
+    result=json.loads(''.join(chunks))
+    if isinstance(result,list): return result
+    if isinstance(result,dict) and isinstance(result.get('facts'),list): return result['facts']
+    raise ValueError('Invalid rollout response root: '+type(result).__name__)
 
 
 def validate_rollout_facts(facts,evidence):
