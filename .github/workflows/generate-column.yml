@@ -53,6 +53,9 @@ jobs:
               record_published(run, url, title)
           PYCODE
 
+      - name: Install research dependencies
+        run: python3 -m pip install beautifulsoup4
+
       - name: Generate and review LaFS article
         env:
           JOURNAL_TYPE: ${{ inputs.article_type || 'auto' }}
