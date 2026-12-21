@@ -1,0 +1,70 @@
+name: LaFS Automatic Publication Pilot
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: Successful Journal Automation run ID
+        required: true
+        type: string
+      test_run_id:
+        description: Successful Automatic Publication Dry Run ID
+        required: true
+        type: string
+      approval:
+        description: Type PUBLISH after reviewing the article
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: lafs-journal-history
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main' && inputs.approval == 'PUBLISH'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.LAFS_PUBLISH_TOKEN }}
+      - name: Verify source run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.run_id }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/generate-column.yml"'
+      - name: Verify reviewed test run
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TEST_RUN: ${{ inputs.test_run_id }}
+        run: |
+          [[ "$TEST_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$TEST_RUN" > "$RUNNER_TEMP/test-run.json"
+          jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/automatic-publication-test.yml"' "$RUNNER_TEMP/test-run.json"
+          echo "TEST_HEAD_SHA=$(jq -r .head_sha "$RUNNER_TEMP/test-run.json")" >> "$GITHUB_ENV"
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-automatic-publication-test
+          run-id: ${{ inputs.test_run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/pilot
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-column-review
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/original
+      - run: python3 -m pip install beautifulsoup4
+      - name: Verify and apply reviewed candidate
+        env:
+          SOURCE_RUN: ${{ inputs.run_id }}
+        run: python3 scripts/deploy_automatic_pilot.py
+      - name: Save publication report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-automatic-publication-result
+          path: ${{ runner.temp }}/pilot-result.json
