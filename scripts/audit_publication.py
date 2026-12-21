@@ -37,10 +37,17 @@ def refresh_sources(evidence):
     from urllib.parse import urlsplit
     from bs4 import BeautifulSoup
     allowed = ('google.com', 'blog.google', 'about.fb.com', 'meta.com', 'worldbank.org', 'go.jp', 'dentsu.co.jp', 'linkedin.com', 'tiktok.com', 'youtube.com', 'microsoft.com', 'sba.gov')
-    class NoRedirect(urllib.request.HTTPRedirectHandler):
-        def redirect_request(self, *args, **kwargs):
-            return None
-    opener = urllib.request.build_opener(NoRedirect())
+    def approved(url):
+        u = urlsplit(url); host = u.hostname or ''
+        return u.scheme == 'https' and not u.username and not u.password and u.port in (None,443) and any(host == h or host.endswith('.'+h) for h in allowed)
+    class SafeRedirect(urllib.request.HTTPRedirectHandler):
+        max_redirections = 5
+        max_repeats = 2
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            if not approved(newurl):
+                raise ValueError('Unapproved redirect host: '+str(urlsplit(newurl).hostname))
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+    opener = urllib.request.build_opener(SafeRedirect())
     refreshed = []
     for record in evidence:
         url = record['url']; u = urlsplit(url); host = u.hostname or ''
@@ -48,6 +55,8 @@ def refresh_sources(evidence):
             raise ValueError('Unapproved primary source host: '+host)
         req = urllib.request.Request(url, headers={'User-Agent':'LaFS Journal source verification/1.0','Accept':'text/html'})
         with opener.open(req, timeout=30) as response:
+            if not approved(response.geturl()): raise ValueError('Unapproved final source URL')
+            final_url = response.geturl()
             if response.status != 200 or response.headers.get_content_type() != 'text/html': raise ValueError('Primary source unavailable')
             raw = response.read(2000001)
         if len(raw)>2000000: raise ValueError('Primary source exceeds size limit')
@@ -57,7 +66,7 @@ def refresh_sources(evidence):
         for tag in main.select('script,style,nav,footer,aside,header,form'): tag.decompose()
         text = main.get_text(' ',strip=True)
         if not 300<=len(text)<=60000: raise ValueError('Primary source text incomplete or oversized')
-        refreshed.append({'url':url,'title':soup.title.get_text(strip=True) if soup.title else '', 'primary_text':text,'retrieved_at':datetime.now(ZoneInfo('Asia/Tokyo')).isoformat(),'sha256':hashlib.sha256(text.encode()).hexdigest()})
+        refreshed.append({'url':url,'final_url':final_url,'title':soup.title.get_text(strip=True) if soup.title else '', 'primary_text':text,'retrieved_at':datetime.now(ZoneInfo('Asia/Tokyo')).isoformat(),'sha256':hashlib.sha256(text.encode()).hexdigest()})
     if not refreshed: raise ValueError('No primary sources')
     return refreshed
 
