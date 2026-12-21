@@ -31,6 +31,32 @@ def request_patch(article, evidence, issues):
     if not isinstance(result,dict) or not isinstance(result.get('patches'),list): raise ValueError('Gemini response missing patches array')
     return result['patches']
 
+def chart_valid(chart, body):
+    if chart is None:
+        return True
+    if not isinstance(chart, dict):
+        return False
+    labels, values = chart.get("labels"), chart.get("values")
+    unit, heading = chart.get("unit"), chart.get("heading")
+    if not isinstance(labels, list) or not isinstance(values, list) or not 2 <= len(labels) == len(values) <= 6:
+        return False
+    if not all(isinstance(x, str) and x.strip() for x in labels) or len(set(labels)) != len(labels):
+        return False
+    if not isinstance(unit, str) or not unit.strip() or not isinstance(heading, str):
+        return False
+    if not all(type(v) in (int, float) and 0 <= v < 1e12 for v in values) or max(values) <= 0:
+        return False
+    sections = re.split(r"(?m)^## +", body)
+    section = next((x.partition("\n")[2] for x in sections[1:] if x.partition("\n")[0].strip() == heading), "")
+    if not any(x in section for x in ("仮定", "仮想", "架空")):
+        return False
+    for label, value in zip(labels, values):
+        number = format(value, ".12g")
+        pattern = r"(?m)^\s*(?:[-*]\s+)?" + re.escape(label) + r"\s*[:：]\s*" + re.escape(number) + r"(?:\.0+)?\s*" + re.escape(unit) + r"\s*$"
+        if not re.search(pattern, section.replace(",", "")):
+            return False
+    return True
+
 def apply_patches(article, patches):
     if not isinstance(patches,list) or not 1<=len(patches)<=12: raise ValueError('Invalid patches')
     result=copy.deepcopy(article)
@@ -44,7 +70,9 @@ def apply_patches(article, patches):
     if re.findall(r'https?://[^\s<>"\)\]]+',body)!=re.findall(r'https?://[^\s<>"\)\]]+',original): raise ValueError('Links changed')
     n=len(re.sub(r'\s+','',body)); minimum=1800 if article['content_type']=='flow' else 2000
     if not minimum<=n<=3500 or not result['description'].strip(): raise ValueError('Length gate failed')
-    if article.get('chart') is not None and body!=original: raise ValueError('Chart requires full regeneration')
+    # Keep only charts whose explicit hypothetical data still matches the body.
+    if not chart_valid(result.get('chart'), body):
+        result['chart'] = None
     return result
 
 def apply_partial(article, patches, diagnostics):
@@ -65,8 +93,10 @@ def apply_partial(article, patches, diagnostics):
                 elif current[field].count(old)!=1: reason='Exact match count: '+str(current[field].count(old))
             diagnostics.append({'index':i,'status':'rejected','reason':reason,'patch':patch})
         else:
+            chart_omitted = current.get('chart') is not None and updated.get('chart') is None
             current=updated
-            diagnostics.append({'index':i,'status':'accepted','patch':patch})
+            diagnostics.append({'index':i,'status':'accepted','patch':patch,
+                                'chart_omitted': chart_omitted})
     return current
 
 def detailed_issues(article, issues):
@@ -120,6 +150,9 @@ def run(article, report, research, today=None, patcher=request_patch, reviewer=i
     save()
     for attempt in range(MAX_REPAIRS+1):
         current=normalize_known_issues(current)
+        if not chart_valid(current.get('chart'), current['body']):
+            current['chart'] = None
+            result.setdefault('visual_warnings', []).append('Unverified chart omitted before full review')
         issues,evidence=audit(current,report,research,today)
         issues=detailed_issues(current,issues)
         if any(x in issues for x in ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')):
