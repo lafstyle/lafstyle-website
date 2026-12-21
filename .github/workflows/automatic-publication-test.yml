@@ -39,6 +39,25 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y fonts-noto-cjk
           python3 -m pip install Pillow markdown bleach beautifulsoup4
+      - name: Apply reviewed DX editorial corrections
+        if: inputs.run_id == '50735017008'
+        run: |
+          python3 - <<'PYEDIT'
+          import json
+          from pathlib import Path
+          p = Path('review/article.json')
+          a = json.loads(p.read_text())
+          edits = [
+              ('累計支援先110以上の知見から言えることは、成功する企業ほど、技術そのものではなく「人の行動変容」に焦点を当てているということです。', 'LaFSでは累計110以上の事業者を支援してきました。デジタル戦略を進めるうえでは、技術導入だけでなく、人の行動変容にも着目することが重要です。'),
+              ('## デジタル社会の潮流と経営の接点\n\n', '## デジタル社会の潮流と経営の接点\n\nデジタル庁の政策一覧では、デジタル原則を政府の共通指針と位置付け、アナログ規制の見直しや新規法令の適合性確認を進めています。企業にとっては、紙や対面を前提とした業務の必要性を見直す際の参考になります。これは企業向けの法的義務を示すものではなく、本記事で提案する実践上の考え方です。\n\n'),
+              ('上記数値例のように、施策Aと施策Bで転換率に差がある場合', '上記の仮定例のように、施策Aと施策Bで商談化率に3.5ポイントの差がある場合'),
+          ]
+          for old, new in edits:
+              if a['body'].count(old) != 1:
+                  raise ValueError('Editorial correction target mismatch')
+              a['body'] = a['body'].replace(old, new, 1)
+          p.write_text(json.dumps(a, ensure_ascii=False, indent=2))
+          PYEDIT
       - name: Repair and independently review
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
