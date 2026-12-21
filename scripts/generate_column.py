@@ -432,7 +432,7 @@ rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式�
 rules += """
 追加JSON項目：
  takeaways: 記事の要点3個の文字列配列
- visuals: 1〜3個の図解の配列。各要素は heading（本文のH2見出しと完全一致）、title、steps（3〜5個の短い文字列）を持つ。
+ visuals: 0〜3個の図解の配列（適切な図解がない場合は空配列）。各要素は heading（本文のH2見出しと完全一致）、title、steps（3〜5個の短い文字列）を持つ。
  chart: 説明に有用な仮定の数値例がある場合のみ、heading（本文H2と完全一致）、title、unit、labels、valuesを持つオブジェクト。ない場合はnull。実績や統計を創作しない。
 """
 
@@ -626,8 +626,8 @@ def validate(article):
     if not isinstance(takeaways, list) or len(takeaways) != 3 or not all(isinstance(x, str) and 0 < len(x) <= 120 for x in takeaways):
         errors.append("Three concise takeaways required")
     visuals = article.get("visuals")
-    if not isinstance(visuals, list) or not 1 <= len(visuals) <= 3:
-        errors.append("One to three diagrams required")
+    if not isinstance(visuals, list) or not 0 <= len(visuals) <= 3:
+        errors.append("Zero to three diagrams required")
     else:
         for v in visuals:
             if not isinstance(v, dict) or v.get("heading") not in headings or not isinstance(v.get("title"), str) or not isinstance(v.get("steps"), list) or not 3 <= len(v["steps"]) <= 5 or not all(isinstance(x, str) and 0 < len(x) <= 90 for x in v["steps"]):
@@ -716,9 +716,52 @@ def normalize_body_headings(article):
         result.append(line)
     article["body"] = "".join(result)
 
+def normalize_diagrams(article):
+    warnings = []
+    body = article.get("body")
+    if not isinstance(body, str):
+        return warnings
+    # Promote H3 only when no H2 exists, outside fenced code.
+    lines = body.splitlines(keepends=True)
+    fence = None
+    headings = []
+    for i, line in enumerate(lines):
+        marker = re.match(r"^ {0,3}(`{3,}|~{3,})", line)
+        if marker:
+            token = marker.group(1)
+            if fence is None:
+                fence = token
+            elif token[0] == fence[0] and len(token) >= len(fence):
+                fence = None
+            continue
+        if fence is None:
+            match = re.match(r"^(#{2,3}) +(.+)$", line.rstrip("\r\n"))
+            if match:
+                headings.append((i, match.group(1), match.group(2)))
+    if headings and not any(level == "##" for _, level, _ in headings):
+        for i, level, _ in headings:
+            lines[i] = lines[i][1:]
+        article["body"] = "".join(lines)
+        headings = [(i, "##", title) for i, _, title in headings]
+        warnings.append("H3-only section headings normalized to H2")
+    valid_headings = {title for _, level, title in headings if level == "##"}
+    visuals = article.get("visuals")
+    if not isinstance(visuals, list):
+        article["visuals"] = []
+        return warnings + ["Invalid diagram collection omitted"]
+    kept = []
+    for v in visuals:
+        if isinstance(v, dict) and isinstance(v.get("heading"), str) and v["heading"] in valid_headings and isinstance(v.get("title"), str) and v["title"].strip() and isinstance(v.get("steps"), list) and 3 <= len(v["steps"]) <= 5 and all(isinstance(x, str) and 0 < len(x) <= 90 and x.strip() for x in v["steps"]) and len(kept) < 3:
+            kept.append(v)
+        else:
+            warnings.append("Invalid diagram omitted: " + repr(v.get("heading") if isinstance(v, dict) else None)[:200])
+    article["visuals"] = kept
+    return warnings
+
 for attempt in range(4):
     normalize_body_headings(article)
-    visual_warnings = remove_unverified_chart(article)
+    visual_warnings = normalize_diagrams(article)
+    visual_warnings.extend(remove_unverified_chart(article))
     if statistics_test:
         article["chart"] = None
         visual_warnings.append("Official statistics chart prioritized in preview")
@@ -832,7 +875,7 @@ for attempt in range(4):
         + "\n以下の記事を修正してください。"
         + "\n指摘事項を具体的に解消すること。"
         + f"\n現在の本文は空白除外で{length}文字。合格範囲は{1800 if kind == 'flow' else 2000}〜3500文字。"
-        + "\n修正後は空白除外2500〜3000文字を目標にする。合格済みの内容、見出し、出典、数値、図解を維持する。"
+        + "\n修正後は空白除外2500〜3000文字を目標にする。合格済みの内容、出典、数値を維持する。本文の主要見出しはH2（##）とし、図解のheadingは実在するH2と完全一致させる。不適切な図解は省略する。"
         + "\n断定表現は該当文だけを条件付きの正確な表現に直し、段落全体を削除しない。"
         + "\n不足分は具体的な実行手順、判断基準、注意点で補い、架空の事実や水増しは禁止。"
         + "\n文字数不足の場合は具体例、判断基準、"
