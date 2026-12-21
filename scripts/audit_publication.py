@@ -31,7 +31,7 @@ def refresh_sources(evidence):
     import hashlib
     from urllib.parse import urlsplit
     from bs4 import BeautifulSoup
-    allowed = ('google.com', 'about.fb.com', 'meta.com', 'worldbank.org', 'go.jp', 'dentsu.co.jp', 'linkedin.com', 'tiktok.com', 'youtube.com', 'microsoft.com')
+    allowed = ('google.com', 'blog.google', 'about.fb.com', 'meta.com', 'worldbank.org', 'go.jp', 'dentsu.co.jp', 'linkedin.com', 'tiktok.com', 'youtube.com', 'microsoft.com')
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, *args, **kwargs):
             return None
@@ -40,7 +40,7 @@ def refresh_sources(evidence):
     for record in evidence:
         url = record['url']; u = urlsplit(url); host = u.hostname or ''
         if u.scheme != 'https' or u.username or u.password or u.port not in (None,443) or not any(host == h or host.endswith('.'+h) for h in allowed):
-            raise ValueError('Unapproved primary source host')
+            raise ValueError('Unapproved primary source host: '+host)
         req = urllib.request.Request(url, headers={'User-Agent':'LaFS Journal source verification/1.0','Accept':'text/html'})
         with opener.open(req, timeout=30) as response:
             if response.status != 200 or response.headers.get_content_type() != 'text/html': raise ValueError('Primary source unavailable')
@@ -86,6 +86,6 @@ def main():
         if args.ai and not issues:
             result['independent_review']=independent_review(a,refresh_sources(evidence))
             ai=result['independent_review']; result['status']='review_candidate' if all(v=='pass' for v in ai['checks'].values()) and not ai['issues'] else 'blocked'
-    except Exception as exc: result['error']=type(exc).__name__
+    except Exception as exc: result['error']=type(exc).__name__; result['detail']=str(exc) if isinstance(exc,ValueError) and str(exc).startswith('Unapproved primary source host: ') else type(exc).__name__
     args.output.write_text(json.dumps(result,ensure_ascii=False,indent=2)); print(result['status'])
 if __name__=='__main__': main()
