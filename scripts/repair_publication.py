@@ -42,6 +42,28 @@ def apply_patches(article, patches):
     if article.get('chart') is not None and body!=original: raise ValueError('Chart requires full regeneration')
     return result
 
+def apply_partial(article, patches, diagnostics):
+    if not isinstance(patches,list) or not 1<=len(patches)<=12:
+        diagnostics.append({'status':'rejected','reason':'Invalid patches array'})
+        return article
+    current=article
+    for i, patch in enumerate(patches):
+        try:
+            updated=apply_patches(current,[patch])
+        except (ValueError, KeyError, TypeError) as exc:
+            reason=str(exc)
+            if isinstance(patch,dict):
+                field,old,new=(patch.get(k) for k in ('field','old','new'))
+                if field not in ('body','description'): reason='Forbidden field'
+                elif not isinstance(old,str) or not isinstance(new,str) or not old: reason='Invalid text'
+                elif old==new: reason='No change'
+                elif current[field].count(old)!=1: reason='Exact match count: '+str(current[field].count(old))
+            diagnostics.append({'index':i,'status':'rejected','reason':reason,'patch':patch})
+        else:
+            current=updated
+            diagnostics.append({'index':i,'status':'accepted','patch':patch})
+    return current
+
 def detailed_issues(article, issues):
     result=list(issues)
     pattern=r'劇的に改善|必ず成功|唯一の道|ROAS.{0,25}直接的に高め|成果を最大化させ|最も高い成果を生む'
@@ -83,11 +105,14 @@ def normalize_known_issues(article):
             patches.append({'field':field,'old':result[field],'new':original})
     return apply_patches(result,patches) if patches else result
 
-def run(article, report, research, today=None, patcher=request_patch, reviewer=independent_review, scorer=rescore, fetcher=refresh_sources):
+def run(article, report, research, today=None, patcher=request_patch, reviewer=independent_review, scorer=rescore, fetcher=refresh_sources, checkpoint=None):
     result={'publication_allowed':False,'human_review_required':True,'status':'blocked','attempts':[],'original_score':report.get('history',[{}])[-1].get('score'),'revised_score':None}
     today=today or datetime.now(ZoneInfo("Asia/Tokyo")).date()
     current=copy.deepcopy(article)
     fresh=None
+    def save():
+        if checkpoint: checkpoint(current,result)
+    save()
     for attempt in range(MAX_REPAIRS+1):
         current=normalize_known_issues(current)
         issues,evidence=audit(current,report,research,today)
@@ -96,6 +121,7 @@ def run(article, report, research, today=None, patcher=request_patch, reviewer=i
         if fresh is None:
             fresh=fetcher(evidence)
             result['primary_source_evidence']=fresh
+            save()
         evidence = fresh + [{'visual_policy': 'Preview renderer creates original typographic covers, related thumbnails and diagrams locally. External photo retrieval is disabled for repaired previews. This is a rendering policy, not a claim of legal clearance.'}]
         if report.get('article_type')=='flow' and re.search(r'米国|海外|カナダ|オーストラリア|英国|欧州',current['body']) and not re.search(r'日本(?:国内|市場|で|に).{0,90}(?:提供|利用|展開|対象)',current['body']):
             issues.append('Explicit Japan availability sentence required in body; use source-supported status or explicitly unconfirmed.')
@@ -117,14 +143,19 @@ def run(article, report, research, today=None, patcher=request_patch, reviewer=i
         entry['combined_issues']=issues
         if attempt==MAX_REPAIRS: break
         if any(x in issues for x in ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')): break
-        patches=patcher(current,evidence,issues); current=apply_patches(current,patches); entry['patches']=patches
+        patches=patcher(current,evidence,issues)
+        entry['patches']=patches; entry['patch_diagnostics']=[]
+        current=apply_partial(current,patches,entry['patch_diagnostics'])
+        save()
     return current,result
 
 def main():
     p=argparse.ArgumentParser(); p.add_argument('--review',type=Path,required=True); p.add_argument('--output',type=Path,required=True); args=p.parse_args(); args.output.mkdir(parents=True,exist_ok=True)
     try:
         a,r,s=[json.loads((args.review/n).read_text()) for n in ('article.json','quality-report.json','research.json')]
-        candidate,result=run(a,r,s)
+        def checkpoint(candidate,state):
+            (args.output/'repair-progress.json').write_text(json.dumps(state,ensure_ascii=False,indent=2))
+        candidate,result=run(a,r,s,checkpoint=checkpoint)
         (args.output/'candidate-article.json').write_text(json.dumps(candidate,ensure_ascii=False,indent=2))
         if result['status']=='review_candidate':
             revised=copy.deepcopy(r); revised['characters']=len(re.sub(r'\s+','',candidate['body'])); revised['human_review_required']=True
@@ -141,7 +172,9 @@ def main():
         import traceback
         frame=traceback.extract_tb(exc.__traceback__)[-1]
         detail=str(exc) if isinstance(exc,ValueError) and not isinstance(exc,json.JSONDecodeError) else (str(exc.args[0]) if isinstance(exc,KeyError) and exc.args and re.fullmatch(r'[A-Za-z_]{1,40}',str(exc.args[0])) else type(exc).__name__)
-        result={'publication_allowed':False,'human_review_required':True,'status':'blocked','error':type(exc).__name__,'detail':detail,'function':frame.name,'line':frame.lineno}
+        progress=args.output/'repair-progress.json'
+        result=json.loads(progress.read_text()) if progress.exists() else {}
+        result.update(publication_allowed=False,human_review_required=True,status='blocked',error=type(exc).__name__,detail=detail,function=frame.name,line=frame.lineno)
         print('Repair blocked:',result['error'],result['function'],result['line'])
     (args.output/'repair-result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)); print(result['status'])
 if __name__=='__main__': main()
