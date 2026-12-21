@@ -1,3 +1,4 @@
+from journal_design import decorate, card as design_card
 """Offline publication candidate builder. Never writes to the source or pushes Git."""
 import argparse, hashlib, html, json, re, shutil
 from pathlib import Path
@@ -39,9 +40,10 @@ def build(root, preview, review, output, approved=False):
             meta.append('執筆：LaFS 編集部（AI生成）')
         for t in s.find_all(string=lambda x: x and '確認用' in x):
             if t.parent.name not in ('script','style'): t.replace_with(str(t).replace('確認用',''))
+    decorate(s, root, a, slug)
     (output/rel/'index.html').write_text(str(s))
     e=html.escape; title=e(a['title']); desc=e(a['description']); cat=e(a['category'])
-    card=f'<article><small>{cat}</small><h2><a href="{slug}/">{title}</a></h2><p>{desc}</p></article>'
+    card=design_card(a,slug,now[:10] if approved else None)
     text=(root/'column/index.html').read_text(); marker='<h1>コラム</h1>'
     if text.count(marker)!=1: raise ValueError('Column marker')
     (output/'column/index.html').write_text(text.replace(marker,marker+card,1))

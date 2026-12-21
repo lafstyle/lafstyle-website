@@ -1,3 +1,4 @@
+from journal_design import decorate, card as design_card
 import argparse, json, re, shutil, hashlib, html
 import urllib.request, urllib.parse, io
 from pathlib import Path
@@ -264,8 +265,9 @@ p=s.new_tag('p'); p.string='初回ヒアリング無料・全国対応'; cta.app
 old_cta=s.main.find('a',href='../../#contact');
 if old_cta: old_cta.parent.replace_with(cta)
 else: s.main.append(cta)
+decorate(s, root, a, slug)
 (folder/'index.html').write_text(str(s))
-e=html.escape; card=f'<article><small>{e(a["category"])}</small><h2><a href="{slug}/">{e(a["title"])}</a></h2><p>{e(a["description"])}</p></article>'
+e=html.escape; card=design_card(a,slug)
 path=out/'column/index.html'; text=path.read_text(); path.write_text(text.replace('<h1>コラム</h1>','<h1>コラム</h1>'+card,1))
 path=out/'index.html'; text=path.read_text(); marker='<div class="m88-layout">'; start=text.index(marker)+len(marker); end=text.index('<div class="m88-side">',start); feature=f'<a class="m88-feature" href="column/{slug}/"><div class="m88-cover m88-strategy"><img src="column/{slug}/cover.png" alt="" style="width:100%;height:100%;object-fit:cover"></div><div class="m88-caption"><span>{e(a["category"])} / 新着記事</span><h3>{e(a["title"])}</h3><p>{e(a["description"])}</p><b aria-hidden="true">↗</b></div></a>'; path.write_text(text[:start]+feature+text[end:])
 path=out/'sitemap.xml'; path.write_text(path.read_text().replace('</urlset>',f'  <url><loc>{url}</loc></url>\n</urlset>')); path=out/'llms.txt'; path.write_text(path.read_text()+f'\n- [{a["title"]}]({url}): {a["description"]}\n')
