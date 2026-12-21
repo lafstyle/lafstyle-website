@@ -16,7 +16,7 @@ jobs:
   integration:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
         with:
@@ -37,10 +37,24 @@ jobs:
         run: |
           mkdir review
           cp article.json quality-report.json research.json column-draft.md review/
+          rm research.json
       - name: Repair and independently review
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/repair_publication.py --review review --output repair-output
+      - name: Require successful repair before staging
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('repair-output')
+          r = json.loads((p/'repair-result.json').read_text())
+          if r.get('status') != 'review_candidate' or r.get('preview_generated') is not True:
+              raise SystemExit(f"Repair blocked; inspect repair-result.json (status={r.get('status')}, HTTP={r.get('http_status')})")
+          for name in ('candidate-article.json', 'candidate-quality-report.json'):
+              if not isinstance(json.loads((p/name).read_text()), dict):
+                  raise SystemExit('Invalid candidate: '+name)
+          PY
       - name: Build publication candidate without deployment
         run: python3 scripts/prepare_automatic.py --root . --original review --repair repair-output --work automatic-output
       - name: Verify candidate home design
@@ -70,6 +84,8 @@ jobs:
             article.json
             quality-report.json
             research.json
+            review/
+            repair-output/repair-progress.json
             column-draft.md
             review-history.json
             repair-output/repair-result.json
