@@ -1,0 +1,120 @@
+name: LaFS Journal Publication Gate
+on:
+  workflow_dispatch:
+    inputs:
+      article_type:
+        description: Article type
+        type: choice
+        options: [auto, stock, flow]
+        default: auto
+      approval:
+        description: Leave empty for dry run; PUBLISH enables real publication
+        required: false
+        type: string
+        default: ''
+permissions:
+  contents: read
+concurrency:
+  group: lafs-journal-history
+  cancel-in-progress: false
+jobs:
+  integration:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          token: ${{ inputs.approval == 'PUBLISH' && secrets.LAFS_PUBLISH_TOKEN || github.token }}
+          persist-credentials: ${{ inputs.approval == 'PUBLISH' }}
+      - name: Validate publication mode
+        env:
+          APPROVAL: ${{ inputs.approval }}
+        run: |
+          [[ -z "$APPROVAL" || "$APPROVAL" == PUBLISH ]]
+      - name: Install dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m pip install Pillow markdown bleach beautifulsoup4
+      - name: Restore history (read only)
+        run: python3 scripts/journal_history.py restore
+      - name: Generate article
+        env:
+          JOURNAL_TYPE: ${{ inputs.article_type }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/generate_column.py
+      - name: Collect original review
+        run: |
+          mkdir review
+          cp article.json quality-report.json research.json column-draft.md review/
+          rm research.json
+      - name: Repair and independently review
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/repair_publication.py --review review --output repair-output
+      - name: Require successful repair before staging
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path('repair-output')
+          r = json.loads((p/'repair-result.json').read_text())
+          if r.get('status') != 'review_candidate' or r.get('preview_generated') is not True:
+              raise SystemExit(f"Repair blocked; inspect repair-result.json (status={r.get('status')}, HTTP={r.get('http_status')})")
+          for name in ('candidate-article.json', 'candidate-quality-report.json'):
+              if not isinstance(json.loads((p/name).read_text()), dict):
+                  raise SystemExit('Invalid candidate: '+name)
+          PY
+      - name: Build publication candidate without deployment
+        run: python3 scripts/prepare_automatic.py --root . --original review --repair repair-output --work automatic-output
+      - name: Verify candidate home design
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          import json
+          root = Path('automatic-output')
+          report = json.loads((root/'result.json').read_text())
+          assert report['approved_candidate'] is True and report['deployment_enabled'] is False
+          old = BeautifulSoup(Path('index.html').read_text(), 'html.parser')
+          new = BeautifulSoup((root/'candidate/index.html').read_text(), 'html.parser')
+          assert [str(x) for x in old.find_all('style')] == [str(x) for x in new.find_all('style')]
+          feature = new.select_one('#insights .m88-feature')
+          assert feature and feature.select_one('.m88-cover.m88-unified .m88-copy')
+          assert feature['href'].rstrip('/') == report['url'].removeprefix('https://lafstyle.jp/').rstrip('/')
+          assert str(old.select_one('#insights .m88-side')) == str(new.select_one('#insights .m88-side'))
+          print('Candidate home structure and existing CSS preserved; no deployment')
+          PY
+      - name: Record generation and publish verified candidate
+        if: success() && inputs.approval == 'PUBLISH'
+        env:
+          SOURCE_RUN: ${{ github.run_id }}
+          TEST_HEAD_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TEST_HEAD_SHA"
+          test "$(git ls-remote origin refs/heads/main | cut -f1)" = "$TEST_HEAD_SHA"
+          mkdir -p "$RUNNER_TEMP/pilot" "$RUNNER_TEMP/original" journal-preview
+          cp -a review/. "$RUNNER_TEMP/original/"
+          cp -a automatic-output repair-output "$RUNNER_TEMP/pilot/"
+          cp repair-output/preview/media-report.json journal-preview/media-report.json
+          python3 scripts/journal_history.py record
+          python3 scripts/deploy_automatic_pilot.py
+      - name: Save integration evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-journal-publication-gate
+          path: |
+            article.json
+            quality-report.json
+            research.json
+            review/
+            repair-output/repair-progress.json
+            column-draft.md
+            review-history.json
+            repair-output/repair-result.json
+            automatic-output/
+            ${{ runner.temp }}/pilot-result.json
+          retention-days: 14
