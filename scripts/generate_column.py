@@ -370,6 +370,19 @@ if kind == "stock":
     topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization", "Digital adoption in Japan"]
     topic = "Digital adoption in Japan" if statistics_test else (os.getenv("JOURNAL_TOPIC") or choose_topic(topics, ledger))
     rules += "\nRequired focus: " + topic + ". Avoid generic data-driven analysis."
+    if not statistics_test:
+        rules += "\nFor stock articles cite at least one relevant verified primary reference from research. Never cite an unrelated source just to meet the count. Label illustrative calculations as hypothetical, show assumptions and arithmetic. Do not invent benchmark percentages or mandatory notice periods. Avoid repeated availability disclaimers."
+        # Curated public primary reference for pricing; fetch before drafting.
+        if topic == "Pricing strategy":
+            url = "https://www.sba.gov/business-guide/plan-your-business/market-research-competitive-analysis"
+            try:
+                from audit_publication import refresh_sources
+                records = refresh_sources([{"url": url}])
+                articles.extend(records)
+            except Exception as exc:
+                print("Stock reference unavailable:", type(exc).__name__)
+        save_json("research.json", research)
+
 rules += "\n記事タイプ: " + kind + "\nflowの場合は直近30日の公式情報を最低1件引用し、発表日と実務への影響を明記する。stockの場合は長期的に有効な実践方法を中心にする。"
 rules += """
 追加JSON項目：
@@ -528,6 +541,9 @@ def validate(article):
     if not isinstance(sources, list):
         errors.append("出典形式が不適切")
         sources = []
+
+    if kind == "stock" and not statistics_test and not any(isinstance(u,str) and any(a.get("url")==u and a.get("primary_text") for a in articles) for u in sources):
+        errors.append("Stock article requires a relevant verified primary reference")
 
     for url in sources:
         if not isinstance(url, str) or url not in allowed:
