@@ -129,6 +129,16 @@
       "stock_topic": null,
       "announcement_url": "https://blog.google/products/ads-commerce/youtube-insights-launch/",
       "photo_source": null
+    },
+    {
+      "run_id": "51670298816",
+      "date": "2026-12-24T21:31:07.875417+00:00",
+      "title": "Ask Advisor in Google Analyticsで実現する2026年の振り返りと2027年の戦略立案",
+      "description": "2026年12月8日にGoogle Adsより発表された「Ask Advisor in Google Analytics」の活用法を解説。Geminiの対話型AIを活用し、過去の成果分析から次年度の戦略立案までを効率化する具体的な手順を紹介します。",
+      "article_type": "flow",
+      "stock_topic": null,
+      "announcement_url": "https://blog.google/products/marketingplatform/analytics/end-of-year-analytics/",
+      "photo_source": null
     }
   ],
   "published": [
