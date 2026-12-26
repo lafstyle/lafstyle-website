@@ -1,5 +1,6 @@
 import re, json, html
 from bs4 import BeautifulSoup
+from journal_cta import add_diagnosis_cta
 
 def category(value):
     if re.search(r'SNS|Instagram|Facebook|TikTok|YouTube|ソーシャル',value,re.I): return 'SNS'
@@ -52,3 +53,4 @@ def decorate(s, root, a, slug):
     for node in s.select('#lafs-generated-design,#lafs-generated-art'): node.decompose()
     style=s.new_tag('style',id='lafs-generated-design'); style.string=CSS; s.head.append(style)
     script=s.new_tag('script',id='lafs-generated-art'); script.string=ART+'\nconst meta='+json.dumps(meta,ensure_ascii=False).replace('<','\\u003c')+';document.querySelectorAll("[data-lafs-cover]").forEach(el=>{const m=meta[el.dataset.lafsCover];if(!m)return;const a=artFor(el.dataset.lafsCover,m.cat);el.style.backgroundColor=a.base;el.style.backgroundImage=a.art;el.style.color=a.fg;el.style.setProperty("--cover-ink",a.ink);});'; s.body.append(script)
+    add_diagnosis_cta(s)

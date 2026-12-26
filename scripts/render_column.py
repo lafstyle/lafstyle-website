@@ -273,5 +273,11 @@ path=out/'index.html'; text=path.read_text(); marker='<div class="m88-layout">';
 path=out/'sitemap.xml'; path.write_text(path.read_text().replace('</urlset>',f'  <url><loc>{url}</loc></url>\n</urlset>')); path=out/'llms.txt'; path.write_text(path.read_text()+f'\n- [{a["title"]}]({url}): {a["description"]}\n')
 # Disable analytics on all preview HTML and prevent indexing if accidentally hosted.
 for path in out.rglob('*.html'):
-    text=path.read_text(); text=re.sub(r'<!-- LaFS GA4 -->.*?<!-- /LaFS GA4 -->','',text,flags=re.S); text=re.sub(r'<!-- LaFS Microsoft Clarity -->.*?<!-- /LaFS Microsoft Clarity -->','',text,flags=re.S); text=re.sub(r'<meta\s+name="robots"[^>]*>','',text,flags=re.I); text=text.replace('</head>','<meta name="robots" content="noindex, nofollow"></head>',1); path.write_text(text)
+    text=path.read_text(); text=re.sub(r'<!-- LaFS GA4 -->.*?<!-- /LaFS GA4 -->','',text,flags=re.S); text=re.sub(r'<!-- LaFS Microsoft Clarity -->.*?<!-- /LaFS Microsoft Clarity -->','',text,flags=re.S); text=re.sub(r'<meta\s+name="robots"[^>]*>','',text,flags=re.I); text=text.replace('</head>','<meta name="robots" content="noindex, nofollow"></head>',1); # Also remove unmarked tracking scripts from manually published articles copied into a preview.
+    page=BeautifulSoup(text,'html.parser')
+    for script in list(page.find_all('script')):
+        src=script.get('src',''); body=script.get_text()
+        if ('googletagmanager.com/gtag/js' in src or "gtag('config'" in body or "gtag(\"config\"" in body or 'clarity.ms/tag/' in body or script.get('id')=='lafs-journal-diagnosis-tracking'):
+            script.decompose()
+    path.write_text(str(page))
 (out/'robots.txt').write_text('User-agent: *\nDisallow: /\n'); print('Preview created:',folder)
