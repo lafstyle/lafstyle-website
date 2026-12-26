@@ -1,0 +1,131 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow"><title>リードから成約までの離脱を可視化する：利益最大化のための改善優先順位決定法｜LaFS Journal</title><meta name="description" content="問い合わせ後の離脱要因を特定し、集客と営業のボトルネックを数値で判断するための実践的フレームワーク。"><style>body{margin:0;background:#fffaf4;color:#24211e;font-family:system-ui,sans-serif;line-height:1.9}main{max-width:850px;margin:auto;padding:60px 24px}a{color:#a44700}h1{font-size:clamp(30px,5vw,52px);line-height:1.35}h2{font-size:23px;margin-top:40px}article{border-top:1px solid #ddc9b5;padding:24px 0}nav{display:flex;gap:25px;flex-wrap:wrap}small{color:#76543a}</style><style>*{box-sizing:border-box}main{max-width:850px;padding:48px 24px 72px}.label{display:inline-block;background:#e8f5eb;color:#17613a;padding:4px 12px;border-radius:30px;font-size:13px;font-weight:700}.cover{background:linear-gradient(135deg,#f0f8fc 30%,#dcecf5 65%,#8ab6d0);padding:clamp(24px,6vw,55px);border-radius:12px;color:#233b4b;margin:24px 0}.cover strong{display:block;font-size:clamp(26px,5vw,42px);line-height:1.4;margin:20px 0}.gate{margin:32px 0;background:#fff;border:1px solid #e3d6c6;border-radius:16px;padding:clamp(20px,4vw,36px)}.gate h2{margin:8px 0 14px}.gate a{display:inline-flex;background:#087a3e;color:#fff;text-decoration:none;min-height:48px;padding:12px 22px;border-radius:8px;align-items:center;justify-content:center;font-weight:700}.gate a:focus-visible{outline:3px solid #a44700;outline-offset:3px}footer{border-top:1px solid #ddc9b5;margin-top:48px;padding:24px 0;font-size:14px} @media(max-width:560px){main{padding:28px 20px 48px}.gate a{width:100%}}</style><script async src="https://www.googletagmanager.com/gtag/js?id=G-0BVVTLFEC9"></script>
+<script id="lafs-member-public-analytics">
+window.dataLayer=window.dataLayer||[];
+function gtag(){window.dataLayer.push(arguments);}
+gtag('js',new Date());
+gtag('config','G-0BVVTLFEC9',{allow_google_signals:false,allow_ad_personalization_signals:false,send_page_view:false});
+(function(){
+  var m=location.pathname.match(/^\/column\/(members|line-[a-z0-9-]+)\/?$/);
+  if(!m)return;
+  var id=m[1], placement=id==='members'?'member_library':'public_excerpt';
+  var safeLocation=location.origin+'/column/'+id+'/';
+  function track(name,extra){
+    var p={page_location:safeLocation,page_referrer:'',placement:placement};
+    if(id!=='members')p.article_id=id;
+    var q=new URLSearchParams(location.search);
+    var source=q.get('utm_source'), medium=q.get('utm_medium');
+    var valid=(source==='instagram'||source==='facebook')&&medium==='social'||source==='line'&&medium==='messaging';
+    if(valid&&q.get('utm_campaign')==='lafs_journal'&&q.get('utm_content')===id&&id!=='members'){
+      p.journal_source=source;
+      p.journal_medium=medium;
+    }
+    Object.assign(p,extra||{});
+    gtag('event',name,p);
+  }
+  track('page_view',{page_title:document.title});
+  track(id==='members'?'line_journal_library_view':'line_journal_excerpt_view');
+  document.addEventListener('click',function(ev){
+    var a=ev.target.closest&&ev.target.closest('a[href]');
+    if(!a)return;
+    var url;
+    try{url=new URL(a.href,location.origin);}catch(_){return;}
+    var article=url.pathname.match(/^\/2013387550-zi4LUFSL\/article\/(line-[a-z0-9-]+)\/?$/);
+    if(url.origin==='https://liff.line.me'&&article){
+      track('line_journal_click',{article_id:article[1]});
+    }
+    if(url.origin===location.origin&&url.pathname==='/'&&url.hash==='#contact'){
+      track('line_journal_consult_click');
+    }
+  });
+})();
+</script><style id="lafs-public-journal">
+.public-journal{color:#263d37;min-width:0}
+.public-journal p{line-height:1.95;overflow-wrap:anywhere}
+.public-journal .pj-opening{font-size:1.12em;font-weight:650}
+.pj-figure{margin:30px 0 36px;padding:clamp(17px,3vw,30px);background:#f8f7f3;border:1px solid #e2ddd3;border-radius:15px;min-width:0}
+.pj-eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.14em;color:#945327;margin-bottom:10px}
+.pj-figure figcaption{font-size:clamp(19px,3vw,24px);font-weight:750;line-height:1.5;margin-bottom:22px}
+.pj-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:10px}
+.pj-step{background:#fff;border-top:3px solid #cb8845;border-radius:6px;padding:15px 12px;min-width:0}
+.pj-no{display:block;font-size:12px;color:#985728;font-weight:800;margin-bottom:8px}
+.pj-step strong,.pj-case strong{display:block;font-size:17px;line-height:1.5}
+.public-journal .pj-step p,.public-journal .pj-case p,.public-journal .pj-benefit p{font-size:14px;line-height:1.65;margin:9px 0 0}
+.pj-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pj-case{background:#fff;border:1px solid #e4ddd0;border-radius:10px;padding:17px;min-width:0}
+.pj-case:nth-child(2){border-top:3px solid #628b7e}.pj-case:first-child{border-top:3px solid #cb8845}
+.pj-check{display:block;font-size:11px;font-weight:750;color:#526d61;margin:16px 0 0}
+.pj-gate{margin:38px 0;padding:clamp(20px,4vw,36px);border:1px solid #d5e4d9;border-radius:16px;background:#f1f7f3}
+.pj-gate h2{font-size:clamp(22px,4vw,29px);line-height:1.5;margin:0 0 20px}
+.pj-benefit{padding:14px 0;border-top:1px solid #d7e5da}
+.pj-benefit strong{display:block;font-size:18px;line-height:1.5}
+.pj-cta{display:block;box-sizing:border-box;width:100%;max-width:470px;margin:24px auto 8px;padding:15px 18px;border-radius:8px;background:#087a3e;color:#fff!important;text-decoration:none;text-align:center;font-weight:750;line-height:1.5}
+@media(max-width:600px){.pj-compare{grid-template-columns:1fr}.pj-flow{grid-template-columns:1fr}.pj-step{border-top:0;border-left:3px solid #cb8845}.pj-figure{margin:24px 0}.pj-gate{margin:26px 0}}
+/* Numeric public figures, using validated, same-cohort illustrative counts only. */
+.pj-figure .pj-note{font-size:13px;color:#625e56;line-height:1.65;margin:8px 0 20px}
+.pj-funnel,.pj-outcomes{display:grid;gap:14px;margin:22px 0}
+.pj-stage-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}
+.pj-stage-head strong{font-size:16px;min-width:0;overflow-wrap:anywhere}
+.pj-count{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3;white-space:nowrap}
+.pj-count small{font-size:12px;color:#535e57;margin-left:3px;font-weight:600}
+.pj-track{height:18px;background:#e7e6df;border-radius:5px;overflow:hidden}
+.pj-track span{display:block;height:100%;background:#6b9284;border-radius:5px}
+.pj-stage:nth-of-type(3) .pj-track span,.pj-outcome:nth-child(2) .pj-track span{background:#c88a4e}
+.pj-stage:nth-of-type(5) .pj-track span,.pj-outcome:nth-child(3) .pj-track span{background:#2e6d59}
+.pj-transfer{font-size:13px;color:#63574a;margin-left:7px}
+.pj-transfer strong{font-size:16px;color:#8f4c1d}
+.pj-takeaway{border-left:3px solid #c88a4e;background:#fff;padding:12px 15px;margin:18px 0 0;font-size:14px;line-height:1.7}
+.pj-outcome .pj-track{height:14px}
+.pj-metric{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.pj-metric b{font-size:21px;line-height:1.35}.pj-metric span{font-size:12px;color:#486d5c}
+.public-journal .pj-formula{font-size:14px;line-height:1.6;color:#4e5953;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pj-case .pj-case-title{font-size:14px;color:#93551f;margin-bottom:10px}
+.pj-case:nth-child(2) .pj-case-title{color:#356c58}
+
+/* Editorial diagrams: flow thickness encodes count, not decorative bars. */
+.pj-sankey{margin:24px 0 12px;min-width:0}
+.pj-sankey svg{display:block;width:100%;max-width:640px;height:auto;margin:0 auto;overflow:visible}
+.pj-node-labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:end;text-align:center}
+.pj-node-labels>div{min-width:0;font-size:clamp(12px,2vw,15px);font-weight:650;overflow-wrap:anywhere}
+.pj-node-labels strong{display:block;font-size:clamp(21px,4vw,32px);font-variant-numeric:tabular-nums;line-height:1.2}
+.pj-node-labels small{font-size:11px;font-weight:500;margin-left:2px}
+.pj-node-labels>div:last-child{color:#23614e}
+.pj-loss-labels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px;font-size:13px}
+.pj-loss-labels>div{border-left:3px solid #c18046;padding:7px 9px;background:#fff;min-width:0;overflow-wrap:anywhere}
+.pj-loss-labels b{font-size:18px;font-variant-numeric:tabular-nums;display:block;color:#8b481c}
+.pj-rates{display:flex;justify-content:space-around;flex-wrap:wrap;gap:10px;font-size:13px;color:#4a6056;margin:12px 0}
+.pj-rates b{font-size:19px;color:#23614e}
+.pj-tree{margin:22px 0;min-width:0}
+.pj-tree-root{max-width:200px;margin:auto;text-align:center;padding:12px 16px;background:#274b40;color:#fff;border-radius:9px;font-size:13px}
+.pj-tree-root strong{display:block;font-size:29px;line-height:1.2;color:#fff}
+.pj-tree-lines{display:block;width:100%;height:44px;color:#99a9a0}
+.pj-tree .pj-compare{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pj-tree .pj-case{border-top:3px solid #b97639;min-width:0;padding:clamp(10px,2.5vw,18px);border-radius:8px}
+.pj-tree .pj-case:nth-child(2){border-top-color:#477b67}
+.pj-tree .pj-case-title{min-height:2.8em;font-size:clamp(12px,2vw,16px)}
+.pj-tree .pj-metric{justify-content:center;gap:5px;margin:10px 0}
+.pj-tree .pj-metric b{font-size:clamp(16px,3vw,23px)}
+.pj-tree .pj-metric span{font-size:11px}
+.pj-tree-result{border-top:1px solid #e1ddd3;text-align:center;padding-top:12px;margin-top:12px}
+.pj-tree-result strong{font-size:clamp(24px,5vw,39px);line-height:1.15;color:#244e40}
+.pj-tree-result small{font-size:12px;font-weight:650;color:#48675a;display:block;margin-top:6px}
+.pj-tree .pj-formula{text-align:center;font-size:12px!important}
+.pj-flow{position:relative;gap:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+.pj-step{position:relative;background:transparent;border:0;padding:0 14px 10px 0}
+.pj-step:not(:last-child)::after{content:"";height:2px;background:#c2b8a9;position:absolute;left:34px;right:0;top:15px}
+.pj-no{position:relative;z-index:1;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#96531f;color:white;margin-bottom:13px}
+.pj-step strong{font-size:16px}
+@media(max-width:600px){.pj-flow{grid-template-columns:1fr}.pj-step{padding:0 0 24px 48px;border:0;min-height:46px}.pj-no{position:absolute;left:0;top:0}.pj-step:not(:last-child)::after{width:2px;height:auto;left:15px;top:34px;bottom:2px;right:auto}.pj-node-labels strong{font-size:21px}.pj-tree .pj-compare{grid-template-columns:repeat(2,minmax(0,1fr))}.pj-tree .pj-case{padding:10px}.pj-tree .pj-metric{display:block;text-align:center}.pj-tree .pj-metric span{display:block}.pj-loss-labels{font-size:12px}}
+
+/* Responsive Sankey: preserve readable HTML labels on narrow screens. */
+.lafs-flow-horizontal{display:block;width:100%;min-width:0}
+.lafs-flow-vertical{display:none}
+.lafs-flow-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;align-items:start;text-align:center}
+.lafs-flow-value{min-width:0;padding:5px 3px;line-height:1.4;overflow-wrap:anywhere;color:#234e40}
+.lafs-flow-value small{display:block;font-size:13px;font-weight:650;color:inherit;line-height:1.4}
+.lafs-flow-value strong{display:block;font-size:clamp(18px,5vw,23px);font-weight:800;line-height:1.3;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:inherit}
+.lafs-flow-value .lafs-flow-rate{display:block;font-size:12px;font-weight:650;line-height:1.5;color:#285f4d}
+.lafs-flow-value.lafs-loss{color:#8b481c}
+.lafs-flow-vertical .lafs-flow-split{display:block;width:100%;height:auto;max-height:none;margin:1px 0;overflow:visible}
+@media(max-width:600px){.lafs-flow-horizontal{display:none}.lafs-flow-vertical{display:block;width:100%;min-width:0}.pj-sankey{margin:18px 0 10px}}
+
+</style><style id="lafs-no-cost-editorial">.lafs-editorial-lead{border-left:4px solid #d98a30;margin:18px 0 28px;padding:12px 0 12px 17px;line-height:1.7;color:#76543a;font-size:13px;letter-spacing:.08em;font-weight:700}.lafs-editorial-lead span{display:block;margin-top:2px;font-size:12px;font-weight:500;letter-spacing:0}.cover.lafs-editorial-card{min-height:138px;background:linear-gradient(145deg,#fff9e9,#ffebd1);color:#563b25}.cover.lafs-editorial-card strong{font-size:clamp(20px,3vw,28px);line-height:1.5}@media(max-width:560px){.lafs-editorial-lead{margin:12px 0 22px}}</style><link rel="canonical" href="https://lafstyle.jp/column/line-3a1640b658581888d2c5f090/"></head><body><main><nav><a href="../">コラム一覧へ</a><a href="../members/">LINE限定コラム一覧へ</a></nav><p><span class="label">LINE登録者限定・一部公開</span></p><h1>リードから成約までの離脱を可視化する：利益最大化のための改善優先順位決定法</h1><div class="lafs-editorial-lead">LaFS JOURNAL / 経営戦略・営業改善<span>実務に役立つマーケティングの考え方</span></div><article><div class="public-journal"><p class="pj-opening">問い合わせが増えても、利益が増えるとは限りません。広告を強化する前に、問い合わせから成約までのどの工程で機会を失っているのかを確かめることが重要です。まずは、離脱率だけでは分からない改善の優先順位を、ひとつの数値例で考えてみます。</p><figure class="pj-figure"><span class="pj-eyebrow">01 / CUSTOMER FLOW</span><figcaption>まず、離脱を数字で見る</figcaption><p class="pj-note">説明用の仮定例・同じ問い合わせ集団を成約確定まで追跡。実績値ではありません。</p><div class="pj-sankey"><div class="lafs-flow-horizontal"><svg class="pj-ribbon-svg" viewBox="0 0 420 334" role="img" aria-label="問い合わせ80件、商談40件、成約8件。商談化率50%、商談成約率20%。商談前の離脱40件、商談後の離脱32件。" focusable="false" font-family="system-ui,-apple-system,sans-serif"><title>問い合わせ80件、商談40件、成約8件。商談化率50%、商談成約率20%。商談前の離脱40件、商談後の離脱32件。</title><text data-flow-label="stage-0" x="12" y="24" text-anchor="start" font-size="17" font-weight="650" fill="#29433a">問い合わせ</text><text data-flow-label="count-0" x="12" y="64" text-anchor="start" font-size="24" font-weight="800" fill="#234e40">80件</text><text data-flow-label="stage-1" x="210" y="24" text-anchor="middle" font-size="17" font-weight="650" fill="#29433a">商談</text><text data-flow-label="count-1" x="210" y="64" text-anchor="middle" font-size="24" font-weight="800" fill="#234e40">40件</text><text data-flow-label="stage-2" x="408" y="24" text-anchor="end" font-size="17" font-weight="650" fill="#29433a">成約</text><text data-flow-label="count-2" x="408" y="64" text-anchor="end" font-size="24" font-weight="800" fill="#234e40">8件</text><text data-flow-label="rate-0" x="113" y="105" text-anchor="middle" font-size="15" font-weight="750" fill="#285f4d">商談化率 50%</text><text data-flow-label="rate-1" x="307" y="105" text-anchor="middle" font-size="15" font-weight="750" fill="#285f4d">商談成約率 20%</text><path data-flow="meeting" d="M20 123.0000 C113.0000 123.0000 113.0000 123.0000 206 123.0000 L206 170.0000 C113.0000 170.0000 113.0000 170.0000 20 170.0000 Z" fill="#87b5a3"/><path data-flow="order" d="M214 123.0000 C307.0000 123.0000 307.0000 123.0000 400 123.0000 L400 132.4000 C307.0000 132.4000 307.0000 132.4000 214 132.4000 Z" fill="#498d75"/><path data-flow="loss-before" d="M20 170.0000 C113.0000 170.0000 113.0000 201.0000 206 201.0000 L206 248.0000 C113.0000 248.0000 113.0000 217.0000 20 217.0000 Z" fill="#dfac78"/><path data-flow="loss-after" d="M214 132.4000 C307.0000 132.4000 307.0000 210.4000 400 210.4000 L400 248.0000 C307.0000 248.0000 307.0000 170.0000 214 170.0000 Z" fill="#dfac78"/><rect data-flow-node="leads" x="12" y="123.0000" width="8" height="94.0000" rx="2" fill="#356b58"/><rect data-flow-node="meetings" x="206" y="123.0000" width="8" height="47.0000" rx="2" fill="#356b58"/><rect data-flow-node="orders" x="400" y="123.0000" width="8" height="9.4000" rx="2" fill="#23614e"/><rect data-flow-node="loss-before" x="206" y="201.0000" width="8" height="47.0000" rx="2" fill="#b97639"/><rect data-flow-node="loss-after" x="400" y="210.4000" width="8" height="37.6000" rx="2" fill="#b97639"/><path d="M210 248 V259" stroke="#a9622a" stroke-width="1.4" fill="none"/><text data-flow-label="loss-name-0" x="210" y="278" text-anchor="middle" font-size="16" font-weight="600" fill="#8b481c">商談前の離脱</text><text data-flow-label="loss-count-0" x="210" y="316" text-anchor="middle" font-size="24" font-weight="800" fill="#8b481c">40件</text><path d="M404 248 V259" stroke="#a9622a" stroke-width="1.4" fill="none"/><text data-flow-label="loss-name-1" x="408" y="278" text-anchor="end" font-size="16" font-weight="600" fill="#8b481c">商談後の離脱</text><text data-flow-label="loss-count-1" x="408" y="316" text-anchor="end" font-size="24" font-weight="800" fill="#8b481c">32件</text></svg></div><div class="lafs-flow-vertical" role="group" aria-label="問い合わせ80件、商談40件、成約8件。商談化率50%、商談成約率20%。商談前の離脱40件、商談後の離脱32件。"><div class="lafs-flow-row"><div class="lafs-flow-value" data-flow-value="count-0"><small>問い合わせ</small><strong>80件</strong></div><div></div></div><svg class="lafs-flow-split" viewBox="0 0 280 72" aria-hidden="true" focusable="false"><path data-flow="continue" d="M30.0000 5 C30.0000 36 50.0000 36 50.0000 67 L90.0000 67 C90.0000 36 70.0000 36 70.0000 5 Z" fill="#87b5a3"/><path data-flow="loss" d="M70.0000 5 C70.0000 36 190.0000 36 190.0000 67 L230.0000 67 C230.0000 36 110.0000 36 110.0000 5 Z" fill="#dfac78"/><rect data-flow-node="source" x="30.0000" y="0" width="80.0000" height="5" rx="1.5" fill="#356b58"/><rect data-flow-node="continue" x="50.0000" y="67" width="40.0000" height="5" rx="1.5" fill="#356b58"/><rect data-flow-node="loss" x="190.0000" y="67" width="40.0000" height="5" rx="1.5" fill="#b97639"/></svg><div class="lafs-flow-row"><div class="lafs-flow-value" data-flow-value="count-1"><small>商談</small><strong>40件</strong><span class="lafs-flow-rate">商談化率 50%</span></div><div class="lafs-flow-value lafs-loss" data-flow-value="loss-count-0"><small>商談前の離脱</small><strong>40件</strong></div></div><svg class="lafs-flow-split" viewBox="0 0 280 72" aria-hidden="true" focusable="false"><path data-flow="continue" d="M50.0000 5 C50.0000 36 66.0000 36 66.0000 67 L74.0000 67 C74.0000 36 58.0000 36 58.0000 5 Z" fill="#87b5a3"/><path data-flow="loss" d="M58.0000 5 C58.0000 36 194.0000 36 194.0000 67 L226.0000 67 C226.0000 36 90.0000 36 90.0000 5 Z" fill="#dfac78"/><rect data-flow-node="source" x="50.0000" y="0" width="40.0000" height="5" rx="1.5" fill="#356b58"/><rect data-flow-node="continue" x="66.0000" y="67" width="8.0000" height="5" rx="1.5" fill="#356b58"/><rect data-flow-node="loss" x="194.0000" y="67" width="32.0000" height="5" rx="1.5" fill="#b97639"/></svg><div class="lafs-flow-row"><div class="lafs-flow-value" data-flow-value="count-2"><small>成約</small><strong>8件</strong><span class="lafs-flow-rate">商談成約率 20%</span></div><div class="lafs-flow-value lafs-loss" data-flow-value="loss-count-1"><small>商談後の離脱</small><strong>32件</strong></div></div></div></div><p class="pj-note">緑は次工程へ進んだ件数、オレンジは各工程での離脱。帯の太さは全て同じ件数尺度。</p><div class="pj-takeaway"><strong>全体の成約率：10%</strong>　商談化率50% × 商談からの成約率20%。</div></figure><p>同じ期間に問い合わせた顧客を追跡し、商談に進んだ割合と、そのうち成約した割合を分けて集計します。問い合わせから商談までの転換率は40÷80＝50％、商談から成約までの転換率は8÷40＝20％。全体の成約率は10％です。まだ商談中の顧客を失注に含めず、結果が確定した同じ集団を比較するのがポイントです。</p><p>この例では商談から成約に至る割合が低く見えます。しかし、どちらを改善すると効果が大きいかは、実際に引き上げられる転換率や追加費用によって変わります。問い合わせ数を増やさず、商談化率または成約率の一方だけを改善できたと仮定して比べてみましょう。</p><figure class="pj-figure"><span class="pj-eyebrow">02 / TWO IMPROVEMENT PATHS</span><figcaption>離脱率が高い工程が、最優先とは限らない</figcaption><p class="pj-note">説明用の仮定例・問い合わせ80件で固定。他方の転換率は現状のまま。追加費用はまだ考慮しません。</p><div class="pj-tree"><div class="pj-tree-root">現状の成約<strong>8件</strong></div><svg class="pj-tree-lines" viewBox="0 0 400 44" preserveAspectRatio="none" aria-hidden="true"><path d="M200 0 V20 H100 V44 M200 20 H300 V44" fill="none" stroke="currentColor" stroke-width="1.5" vector-effect="non-scaling-stroke"/></svg><div class="pj-compare"><div class="pj-case"><strong class="pj-case-title">A｜商談化率を改善</strong><div class="pj-metric"><b>50%</b><span>から</span><b>62.5%</b></div><p class="pj-formula">80件 × 62.5% × 20% ＝ 10件</p><div class="pj-tree-result"><strong>10件</strong><small>現状から ＋2件</small></div></div><div class="pj-case"><strong class="pj-case-title">B｜成約率を改善</strong><div class="pj-metric"><b>20%</b><span>から</span><b>25%</b></div><p class="pj-formula">80件 × 50% × 25% ＝ 10件</p><div class="pj-tree-result"><strong>10件</strong><small>現状から ＋2件</small></div></div></div></div><div class="pj-takeaway"><strong>A：成約＋2件 ／ B：成約＋2件</strong><br>追加費用・成約1件あたりの利益・実現可能性を比べて判断します。</div></figure><p>どちらも成約が2件増える試算です。成約1件あたりの限界利益（売上からその成約に伴って増える費用を引いた額）が同じなら、追加でかかる費用や実行のしやすさが選択を左右します。商談化を増やす場合は担当者の対応余力、成約率を改善する場合は失注理由や提案内容も確認する必要があります。</p><p>まず自社では、流入経路別の問い合わせ数・商談数・成約数をそろえてみてください。商談化率が低いなら、初回連絡の到達状況や問い合わせ時の条件を確認します。成約率が低いなら、提案後の失注理由や商談の対象条件を確認します。ただし率だけで原因を断定せず、対象者の違いも考慮します。</p><p>公開部分では判断の入口を紹介しました。次の段階では広告費、成約1件あたりの利益、改善に必要な費用を組み合わせ、どの施策から取り組むとよいかを比較します。</p><section class="pj-gate"><span class="pj-eyebrow">LINE MEMBERS / 完全版</span><h2>完全版では、ここからさらに踏み込む</h2><div class="pj-benefit"><strong>離脱箇所を見つける</strong><p>問い合わせから商談・成約まで、改善対象を切り分ける考え方。</p></div><div class="pj-benefit"><strong>改善施策を比較する</strong><p>集客と営業の改善を、成約数だけでなく利益の観点から比較する視点。</p></div><div class="pj-benefit"><strong>実行の優先順位を決める</strong><p>費用や実行条件を踏まえ、改善候補から判断するための考え方。</p></div><a class="pj-cta" href="https://liff.line.me/2013387550-zi4LUFSL/article/line-3a1640b658581888d2c5f090" data-lafs-event="line_journal_click">LINEで完全版を無料で読む</a><p><small>登録済みの方も同じボタンから閲覧できます。</small></p></section></div></article><footer><a href="../../#contact">マーケティングのご相談</a>　<a href="../../privacy/">プライバシーポリシー</a></footer></main></body></html>
