@@ -1,0 +1,131 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="index,follow"><title>広告のROASが高くても利益が残らない理由：限界利益から考える広告予算の増減判断｜LaFS Journal</title><meta name="description" content="損益分岐CPA、予算増額の追加利益、リピート、問い合わせ型ビジネスまで。広告費の増減を経営の数字から判断する実践手順。"><style>body{margin:0;background:#fffaf4;color:#24211e;font-family:system-ui,sans-serif;line-height:1.9}main{max-width:850px;margin:auto;padding:60px 24px}a{color:#a44700}h1{font-size:clamp(30px,5vw,52px);line-height:1.35}h2{font-size:23px;margin-top:40px}article{border-top:1px solid #ddc9b5;padding:24px 0}nav{display:flex;gap:25px;flex-wrap:wrap}small{color:#76543a}</style><style>*{box-sizing:border-box}main{max-width:850px;padding:48px 24px 72px}.label{display:inline-block;background:#e8f5eb;color:#17613a;padding:4px 12px;border-radius:30px;font-size:13px;font-weight:700}.cover{background:linear-gradient(135deg,#f0f8fc 30%,#dcecf5 65%,#8ab6d0);padding:clamp(24px,6vw,55px);border-radius:12px;color:#233b4b;margin:24px 0}.cover strong{display:block;font-size:clamp(26px,5vw,42px);line-height:1.4;margin:20px 0}.gate{margin:32px 0;background:#fff;border:1px solid #e3d6c6;border-radius:16px;padding:clamp(20px,4vw,36px)}.gate h2{margin:8px 0 14px}.gate a{display:inline-flex;background:#087a3e;color:#fff;text-decoration:none;min-height:48px;padding:12px 22px;border-radius:8px;align-items:center;justify-content:center;font-weight:700}.gate a:focus-visible{outline:3px solid #a44700;outline-offset:3px}footer{border-top:1px solid #ddc9b5;margin-top:48px;padding:24px 0;font-size:14px} @media(max-width:560px){main{padding:28px 20px 48px}.gate a{width:100%}}</style><script async src="https://www.googletagmanager.com/gtag/js?id=G-0BVVTLFEC9"></script>
+<script id="lafs-member-public-analytics">
+window.dataLayer=window.dataLayer||[];
+function gtag(){window.dataLayer.push(arguments);}
+gtag('js',new Date());
+gtag('config','G-0BVVTLFEC9',{allow_google_signals:false,allow_ad_personalization_signals:false,send_page_view:false});
+(function(){
+  var m=location.pathname.match(/^\/column\/(members|line-[a-z0-9-]+)\/?$/);
+  if(!m)return;
+  var id=m[1], placement=id==='members'?'member_library':'public_excerpt';
+  var safeLocation=location.origin+'/column/'+id+'/';
+  function track(name,extra){
+    var p={page_location:safeLocation,page_referrer:'',placement:placement};
+    if(id!=='members')p.article_id=id;
+    var q=new URLSearchParams(location.search);
+    var source=q.get('utm_source'), medium=q.get('utm_medium');
+    var valid=(source==='instagram'||source==='facebook')&&medium==='social'||source==='line'&&medium==='messaging';
+    if(valid&&q.get('utm_campaign')==='lafs_journal'&&q.get('utm_content')===id&&id!=='members'){
+      p.journal_source=source;
+      p.journal_medium=medium;
+    }
+    Object.assign(p,extra||{});
+    gtag('event',name,p);
+  }
+  track('page_view',{page_title:document.title});
+  track(id==='members'?'line_journal_library_view':'line_journal_excerpt_view');
+  document.addEventListener('click',function(ev){
+    var a=ev.target.closest&&ev.target.closest('a[href]');
+    if(!a)return;
+    var url;
+    try{url=new URL(a.href,location.origin);}catch(_){return;}
+    var article=url.pathname.match(/^\/2013387550-zi4LUFSL\/article\/(line-[a-z0-9-]+)\/?$/);
+    if(url.origin==='https://liff.line.me'&&article){
+      track('line_journal_click',{article_id:article[1]});
+    }
+    if(url.origin===location.origin&&url.pathname==='/'&&url.hash==='#contact'){
+      track('line_journal_consult_click');
+    }
+  });
+})();
+</script><style id="lafs-public-journal">
+.public-journal{color:#263d37;min-width:0}
+.public-journal p{line-height:1.95;overflow-wrap:anywhere}
+.public-journal .pj-opening{font-size:1.12em;font-weight:650}
+.pj-figure{margin:30px 0 36px;padding:clamp(17px,3vw,30px);background:#f8f7f3;border:1px solid #e2ddd3;border-radius:15px;min-width:0}
+.pj-eyebrow{display:block;font-size:11px;font-weight:800;letter-spacing:.14em;color:#945327;margin-bottom:10px}
+.pj-figure figcaption{font-size:clamp(19px,3vw,24px);font-weight:750;line-height:1.5;margin-bottom:22px}
+.pj-flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:10px}
+.pj-step{background:#fff;border-top:3px solid #cb8845;border-radius:6px;padding:15px 12px;min-width:0}
+.pj-no{display:block;font-size:12px;color:#985728;font-weight:800;margin-bottom:8px}
+.pj-step strong,.pj-case strong{display:block;font-size:17px;line-height:1.5}
+.public-journal .pj-step p,.public-journal .pj-case p,.public-journal .pj-benefit p{font-size:14px;line-height:1.65;margin:9px 0 0}
+.pj-compare{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.pj-case{background:#fff;border:1px solid #e4ddd0;border-radius:10px;padding:17px;min-width:0}
+.pj-case:nth-child(2){border-top:3px solid #628b7e}.pj-case:first-child{border-top:3px solid #cb8845}
+.pj-check{display:block;font-size:11px;font-weight:750;color:#526d61;margin:16px 0 0}
+.pj-gate{margin:38px 0;padding:clamp(20px,4vw,36px);border:1px solid #d5e4d9;border-radius:16px;background:#f1f7f3}
+.pj-gate h2{font-size:clamp(22px,4vw,29px);line-height:1.5;margin:0 0 20px}
+.pj-benefit{padding:14px 0;border-top:1px solid #d7e5da}
+.pj-benefit strong{display:block;font-size:18px;line-height:1.5}
+.pj-cta{display:block;box-sizing:border-box;width:100%;max-width:470px;margin:24px auto 8px;padding:15px 18px;border-radius:8px;background:#087a3e;color:#fff!important;text-decoration:none;text-align:center;font-weight:750;line-height:1.5}
+@media(max-width:600px){.pj-compare{grid-template-columns:1fr}.pj-flow{grid-template-columns:1fr}.pj-step{border-top:0;border-left:3px solid #cb8845}.pj-figure{margin:24px 0}.pj-gate{margin:26px 0}}
+/* Numeric public figures, using validated, same-cohort illustrative counts only. */
+.pj-figure .pj-note{font-size:13px;color:#625e56;line-height:1.65;margin:8px 0 20px}
+.pj-funnel,.pj-outcomes{display:grid;gap:14px;margin:22px 0}
+.pj-stage-head{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:6px}
+.pj-stage-head strong{font-size:16px;min-width:0;overflow-wrap:anywhere}
+.pj-count{font-size:25px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.3;white-space:nowrap}
+.pj-count small{font-size:12px;color:#535e57;margin-left:3px;font-weight:600}
+.pj-track{height:18px;background:#e7e6df;border-radius:5px;overflow:hidden}
+.pj-track span{display:block;height:100%;background:#6b9284;border-radius:5px}
+.pj-stage:nth-of-type(3) .pj-track span,.pj-outcome:nth-child(2) .pj-track span{background:#c88a4e}
+.pj-stage:nth-of-type(5) .pj-track span,.pj-outcome:nth-child(3) .pj-track span{background:#2e6d59}
+.pj-transfer{font-size:13px;color:#63574a;margin-left:7px}
+.pj-transfer strong{font-size:16px;color:#8f4c1d}
+.pj-takeaway{border-left:3px solid #c88a4e;background:#fff;padding:12px 15px;margin:18px 0 0;font-size:14px;line-height:1.7}
+.pj-outcome .pj-track{height:14px}
+.pj-metric{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.pj-metric b{font-size:21px;line-height:1.35}.pj-metric span{font-size:12px;color:#486d5c}
+.public-journal .pj-formula{font-size:14px;line-height:1.6;color:#4e5953;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.pj-case .pj-case-title{font-size:14px;color:#93551f;margin-bottom:10px}
+.pj-case:nth-child(2) .pj-case-title{color:#356c58}
+
+/* Editorial diagrams: flow thickness encodes count, not decorative bars. */
+.pj-sankey{margin:24px 0 12px;min-width:0}
+.pj-sankey svg{display:block;width:100%;max-width:640px;height:auto;margin:0 auto;overflow:visible}
+.pj-node-labels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;align-items:end;text-align:center}
+.pj-node-labels>div{min-width:0;font-size:clamp(12px,2vw,15px);font-weight:650;overflow-wrap:anywhere}
+.pj-node-labels strong{display:block;font-size:clamp(21px,4vw,32px);font-variant-numeric:tabular-nums;line-height:1.2}
+.pj-node-labels small{font-size:11px;font-weight:500;margin-left:2px}
+.pj-node-labels>div:last-child{color:#23614e}
+.pj-loss-labels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 16px;font-size:13px}
+.pj-loss-labels>div{border-left:3px solid #c18046;padding:7px 9px;background:#fff;min-width:0;overflow-wrap:anywhere}
+.pj-loss-labels b{font-size:18px;font-variant-numeric:tabular-nums;display:block;color:#8b481c}
+.pj-rates{display:flex;justify-content:space-around;flex-wrap:wrap;gap:10px;font-size:13px;color:#4a6056;margin:12px 0}
+.pj-rates b{font-size:19px;color:#23614e}
+.pj-tree{margin:22px 0;min-width:0}
+.pj-tree-root{max-width:200px;margin:auto;text-align:center;padding:12px 16px;background:#274b40;color:#fff;border-radius:9px;font-size:13px}
+.pj-tree-root strong{display:block;font-size:29px;line-height:1.2;color:#fff}
+.pj-tree-lines{display:block;width:100%;height:44px;color:#99a9a0}
+.pj-tree .pj-compare{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pj-tree .pj-case{border-top:3px solid #b97639;min-width:0;padding:clamp(10px,2.5vw,18px);border-radius:8px}
+.pj-tree .pj-case:nth-child(2){border-top-color:#477b67}
+.pj-tree .pj-case-title{min-height:2.8em;font-size:clamp(12px,2vw,16px)}
+.pj-tree .pj-metric{justify-content:center;gap:5px;margin:10px 0}
+.pj-tree .pj-metric b{font-size:clamp(16px,3vw,23px)}
+.pj-tree .pj-metric span{font-size:11px}
+.pj-tree-result{border-top:1px solid #e1ddd3;text-align:center;padding-top:12px;margin-top:12px}
+.pj-tree-result strong{font-size:clamp(24px,5vw,39px);line-height:1.15;color:#244e40}
+.pj-tree-result small{font-size:12px;font-weight:650;color:#48675a;display:block;margin-top:6px}
+.pj-tree .pj-formula{text-align:center;font-size:12px!important}
+.pj-flow{position:relative;gap:0;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr))}
+.pj-step{position:relative;background:transparent;border:0;padding:0 14px 10px 0}
+.pj-step:not(:last-child)::after{content:"";height:2px;background:#c2b8a9;position:absolute;left:34px;right:0;top:15px}
+.pj-no{position:relative;z-index:1;display:grid;place-items:center;width:32px;height:32px;border-radius:50%;background:#96531f;color:white;margin-bottom:13px}
+.pj-step strong{font-size:16px}
+@media(max-width:600px){.pj-flow{grid-template-columns:1fr}.pj-step{padding:0 0 24px 48px;border:0;min-height:46px}.pj-no{position:absolute;left:0;top:0}.pj-step:not(:last-child)::after{width:2px;height:auto;left:15px;top:34px;bottom:2px;right:auto}.pj-node-labels strong{font-size:21px}.pj-tree .pj-compare{grid-template-columns:repeat(2,minmax(0,1fr))}.pj-tree .pj-case{padding:10px}.pj-tree .pj-metric{display:block;text-align:center}.pj-tree .pj-metric span{display:block}.pj-loss-labels{font-size:12px}}
+
+/* Responsive Sankey: preserve readable HTML labels on narrow screens. */
+.lafs-flow-horizontal{display:block;width:100%;min-width:0}
+.lafs-flow-vertical{display:none}
+.lafs-flow-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0;align-items:start;text-align:center}
+.lafs-flow-value{min-width:0;padding:5px 3px;line-height:1.4;overflow-wrap:anywhere;color:#234e40}
+.lafs-flow-value small{display:block;font-size:13px;font-weight:650;color:inherit;line-height:1.4}
+.lafs-flow-value strong{display:block;font-size:clamp(18px,5vw,23px);font-weight:800;line-height:1.3;letter-spacing:-.02em;font-variant-numeric:tabular-nums;color:inherit}
+.lafs-flow-value .lafs-flow-rate{display:block;font-size:12px;font-weight:650;line-height:1.5;color:#285f4d}
+.lafs-flow-value.lafs-loss{color:#8b481c}
+.lafs-flow-vertical .lafs-flow-split{display:block;width:100%;height:auto;max-height:none;margin:1px 0;overflow:visible}
+@media(max-width:600px){.lafs-flow-horizontal{display:none}.lafs-flow-vertical{display:block;width:100%;min-width:0}.pj-sankey{margin:18px 0 10px}}
+
+</style><style id="lafs-no-cost-editorial">.lafs-editorial-lead{border-left:4px solid #d98a30;margin:18px 0 28px;padding:12px 0 12px 17px;line-height:1.7;color:#76543a;font-size:13px;letter-spacing:.08em;font-weight:700}.lafs-editorial-lead span{display:block;margin-top:2px;font-size:12px;font-weight:500;letter-spacing:0}.cover.lafs-editorial-card{min-height:138px;background:linear-gradient(145deg,#fff9e9,#ffebd1);color:#563b25}.cover.lafs-editorial-card strong{font-size:clamp(20px,3vw,28px);line-height:1.5}@media(max-width:560px){.lafs-editorial-lead{margin:12px 0 22px}}</style><link rel="canonical" href="https://lafstyle.jp/column/line-af29c75a16edc7a890bd1818/"></head><body><main><nav><a href="../">コラム一覧へ</a><a href="../members/">LINE限定コラム一覧へ</a></nav><p><span class="label">LINE登録者限定・一部公開</span></p><h1>広告のROASが高くても利益が残らない理由：限界利益から考える広告予算の増減判断</h1><div class="lafs-editorial-lead">LaFS JOURNAL / Web広告<span>実務に役立つマーケティングの考え方</span></div><article><div class="public-journal"><p class="pj-opening">広告の管理画面でROASが250%と表示された。広告費24万円に対して売上60万円。売上は広告費を大きく上回っているため、予算を増やしたくなるかもしれません。</p><figure class="pj-figure"><span class="pj-eyebrow">01 / STRUCTURE</span><figcaption>広告費を引く前と引いた後では、見える数字が違う</figcaption><div class="pj-flow"><div class="pj-step"><span class="pj-no">01</span><strong>売上 60万円</strong><p>50件×12,000円。管理画面の売上だけでは利益は分からない。</p></div><div class="pj-step"><span class="pj-no">02</span><strong>変動費 33万円</strong><p>原価・配送・決済等、注文と一緒に増える費用を引く。</p></div><div class="pj-step"><span class="pj-no">03</span><strong>広告費 24万円</strong><p>広告費控除前に残る27万円から差し引く。</p></div><div class="pj-step"><span class="pj-no">04</span><strong>残額 3万円</strong><p>固定費・税金等を負担する前の金額。仮定の例。</p></div></div></figure><p>しかし、商品原価や発送費、決済手数料などを差し引くと、判断は変わります。例えば、1件あたりの売上が12,000円、注文に伴う変動費が6,600円の事業なら、広告費を払う前に残る金額は5,400円です。50件受注した場合、その合計は27万円。広告費24万円を差し引いた残りは3万円に過ぎません。これは固定費・税金等を差し引く前の金額です。</p><p>ここで広告費を36万円まで増やし、受注が70件に増えたとします。売上は84万円まで伸びますが、広告費控除後に残る金額は1万8,000円に減ります。追加した12万円で得た20件の受注からは10万8,000円しか変動費控除後の利益が生まれず、追加分だけで見ると1万2,000円のマイナスです。</p><figure class="pj-figure"><span class="pj-eyebrow">02 / FIRST CHECK</span><figcaption>同じ事業で予算だけ増やしたら（仮定）</figcaption><div class="pj-compare"><div class="pj-case"><strong>広告費24万円／売上60万円</strong><p>受注50件。広告費控除後に3万円残る。</p><span class="pj-check">最初に確認すること</span><p>一注文に必要な残額と比較する。</p></div><div class="pj-case"><strong>広告費36万円／売上84万円</strong><p>受注70件。残額は1万8,000円へ減る。</p><span class="pj-check">最初に確認すること</span><p>増額分で得た追加利益と増額費用を比べる。</p></div></div></figure><p>大切なのは、平均のROASが高いかどうかだけではありません。「追加で使った広告費に対して、事業にいくら利益が残るのか」を判断することです。売上が伸びることと、利益が伸びることは一致しない場合があります。</p><p>完全版では、許容CPAの算出方法、広告予算を増やす前後の比較、リピート購入の扱い、問い合わせ型ビジネスでの計算、数値が不安定な場合の判断基準まで、実務で使える形に整理します。</p><p>※数値は仕組みを説明するための仮定であり、LaFSの実績や業界平均ではありません。比較では注文が広告によって増えたと仮定していますが、実際の分析では広告の寄与を検証する必要があります。</p><section class="pj-gate"><span class="pj-eyebrow">LINE MEMBERS / 完全版</span><h2>完全版では、ここからさらに踏み込む</h2><div class="pj-benefit"><strong>自社の許容CPA</strong><p>一件ごとの利益目標から、どこまで獲得費を許容できるか逆算する。</p></div><div class="pj-benefit"><strong>追加予算と再購入の損益</strong><p>数値例を使い、増額や初回赤字を許す条件を見極める。</p></div><div class="pj-benefit"><strong>問い合わせ型の判断基準</strong><p>受注率が変動する場合の許容CPAと判断の手順を確認する。</p></div><a class="pj-cta" href="https://liff.line.me/2013387550-zi4LUFSL/article/line-af29c75a16edc7a890bd1818" data-lafs-event="line_journal_click">LINEで完全版を無料で読む</a><p><small>登録済みの方も同じボタンから閲覧できます。</small></p></section></div></article><footer><a href="../../#contact">マーケティングのご相談</a>　<a href="../../privacy/">プライバシーポリシー</a></footer></main></body></html>
