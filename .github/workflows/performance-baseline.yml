@@ -1,0 +1,114 @@
+name: LaFS Performance Baseline
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/performance-baseline.yml']
+permissions: {}
+jobs:
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Install Chromium
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Measure public homepage without analytics or submissions
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from statistics import median
+          from urllib.parse import urlsplit
+          import json
+          from playwright.sync_api import sync_playwright
+          BASE = 'https://lafstyle.jp'
+          out = Path('performance-evidence')
+          out.mkdir(exist_ok=True)
+          observe = """() => {
+            const d = window.__lafsPerformance = {lcp: null, cls: 0, shifts: [], longTasks: []};
+            for (const [type, cb] of [
+              ['largest-contentful-paint', e => {d.lcp = {ms:e.startTime, element:e.element?.tagName || null, url:e.url || null};}],
+              ['layout-shift', e => {if (!e.hadRecentInput) d.shifts.push({t:e.startTime,v:e.value});}],
+              ['longtask', e => d.longTasks.push({t:e.startTime,d:e.duration})]
+            ]) {try {new PerformanceObserver(list => list.getEntries().forEach(cb)).observe({type, buffered:true});} catch(e) {}}
+          }"""
+          def allow(route):
+              u = urlsplit(route.request.url)
+              if u.scheme == 'https' and u.netloc == 'lafstyle.jp' and route.request.method in ('GET','HEAD'):
+                  route.continue_()
+              else:
+                  route.abort()
+          profiles = [
+              ('mobile',390,844,2,4,150,1.6,0.75),
+              ('desktop',1280,900,1,1,40,10,1),
+          ]
+          summary = {}
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              for name,w,h,dpr,cpu,rtt,down,up in profiles:
+                  samples = []
+                  for trial in range(1,4):
+                      context = browser.new_context(viewport={'width':w,'height':h}, device_scale_factor=dpr,
+                          is_mobile=name=='mobile', has_touch=name=='mobile', service_workers='block')
+                      context.route('**/*',allow)
+                      page = context.new_page()
+                      errors = []
+                      failures = []
+                      page.on('pageerror',lambda e: errors.append(str(e)))
+                      page.on('requestfailed',lambda r: failures.append({'url':r.url,'error':r.failure}) if urlsplit(r.url).netloc=='lafstyle.jp' else None)
+                      page.on('response',lambda r: failures.append({'url':r.url,'status':r.status}) if urlsplit(r.url).netloc=='lafstyle.jp' and r.status>=400 else None)
+                      page.add_init_script('('+observe+')()')
+                      cdp = context.new_cdp_session(page)
+                      cdp.send('Network.enable')
+                      cdp.send('Network.setCacheDisabled',{'cacheDisabled':True})
+                      cdp.send('Network.emulateNetworkConditions',{'offline':False,'latency':rtt,
+                          'downloadThroughput':down*1000000/8,'uploadThroughput':up*1000000/8})
+                      cdp.send('Emulation.setCPUThrottlingRate',{'rate':cpu})
+                      response = page.goto(BASE+'/',wait_until='domcontentloaded',timeout=45000)
+                      assert response and response.ok
+                      page.locator('h1').wait_for(state='visible',timeout=15000)
+                      # Observe startup for a fixed interval measured from navigation, not from load.
+                      page.wait_for_timeout(max(0,10000-int(page.evaluate('performance.now()'))))
+                      data = page.evaluate("""() => {
+                        const nav=performance.getEntriesByType('navigation')[0];
+                        const resources=performance.getEntriesByType('resource').filter(r=>r.name.startsWith(location.origin+'/'));
+                        const cutoff=performance.now();
+                        const fcp=performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null;
+                        const d=window.__lafsPerformance;
+                        let max=0, sum=0, first=0,last=0;
+                        for(const s of d.shifts){if(s.t-last>1000||s.t-first>5000){sum=0;first=s.t;}sum+=s.v;last=s.t;max=Math.max(max,sum);}
+                        return {observedMs:Math.round(cutoff),ttfbMs:Math.round(nav.responseStart),
+                          fcpMs:fcp===null?null:Math.round(fcp),lcpMs:d.lcp===null?null:Math.round(d.lcp.ms),
+                          lcpElement:d.lcp?.element??null,cls:Number(max.toFixed(4)),
+                          dclMs:Math.round(nav.domContentLoadedEventEnd),loadMs:Math.round(nav.loadEventEnd),
+                          transferredBytes:nav.transferSize+resources.reduce((a,r)=>a+r.transferSize,0),
+                          resourceCount:resources.length, imageBytes:resources.filter(r=>/\\.(webp|png|jpg|jpeg|avif|svg)(\\?|$)/i.test(r.name)).reduce((a,r)=>a+r.transferSize,0),
+                          longTaskCount:d.longTasks.length,longTaskBlockingMs:Math.round(d.longTasks.reduce((a,r)=>a+Math.max(0,r.d-50),0)),
+                          slowResources:resources.slice().sort((a,b)=>b.duration-a.duration).slice(0,8).map(r=>({path:new URL(r.name).pathname,ms:Math.round(r.duration),bytes:r.transferSize})),
+                          canvasVisible:!!document.querySelector('canvas')&&getComputedStyle(document.querySelector('canvas')).visibility==='visible',
+                          pageWidth:document.documentElement.scrollWidth,viewportWidth:document.documentElement.clientWidth
+                        };
+                      }""")
+                      data.update(profile=name,trial=trial,errors=errors,firstPartyFailures=failures)
+                      samples.append(data)
+                      print('SAMPLE '+json.dumps(data,ensure_ascii=False),flush=True)
+                      if trial==1:
+                          page.screenshot(path=str(out/(name+'.png')),timeout=20000)
+                      context.close()
+                  keys=['ttfbMs','fcpMs','lcpMs','cls','dclMs','loadMs','transferredBytes','resourceCount','imageBytes','longTaskCount','longTaskBlockingMs']
+                  med={k:median([s[k] for s in samples if s[k] is not None]) if any(s[k] is not None for s in samples) else None for k in keys}
+                  summary[name]={'profile':{'width':w,'height':h,'dpr':dpr,'cpuSlowdown':cpu,'latencyMs':rtt,'downloadMbps':down,'uploadMbps':up},
+                      'median':med,'samples':samples}
+                  print('BASELINE '+name+' '+json.dumps(med),flush=True)
+              browser.close()
+          (out/'baseline.json').write_text(json.dumps(summary,ensure_ascii=False,indent=2))
+          PY
+      - name: Store measurement evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-performance-baseline
+          path: performance-evidence/
+          if-no-files-found: ignore
+          retention-days: 14
