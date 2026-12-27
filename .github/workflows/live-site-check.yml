@@ -386,6 +386,8 @@ jobs:
                       expect(detail.locator('.case-detail-body')).to_be_hidden()
                       page.locator('.case-jumps a[href="#case-' + str(case_id) + '"]').click()
                       expect(detail.locator('.case-detail-body')).to_be_visible()
+                  # Open from a separate document so goto returns an HTTP response.
+                  page.goto('about:blank')
                   visit(page, '/works/#case-10')
                   detail = page.locator('#case-10 .case-detail')
                   expect(detail.locator('.case-detail-body')).to_be_visible()
