@@ -1,0 +1,177 @@
+name: LaFS Hero Candidate Comparison
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/hero-candidate-compare.yml']
+permissions: {}
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [mobile, desktop]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - name: Install Chromium
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Compare pinned original and candidate without publishing candidate
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from statistics import median
+          from urllib.parse import urlsplit
+          from urllib.request import Request, urlopen
+          from hashlib import sha1
+          import json, os
+          from playwright.sync_api import sync_playwright, expect
+
+          BASE = 'https://lafstyle.jp'
+          HERO = '/assets/v116/hero-v132.js'
+          PINNED = {
+              'original': ('d5d53efd8271365aac160a5367caaf9fdff1c245', '35ece086cc57119cae128a322c2db7d83040fdaa'),
+              'candidate': ('2f6ca05fb40af5bccd628084ff3ddef8c84af7e5', 'c87c38effffb475cd79b8d7c075af4b7dded6c2f'),
+          }
+          def read(url):
+              with urlopen(Request(url, headers={'User-Agent':'LaFS isolated comparison','Cache-Control':'no-cache'}), timeout=20) as r:
+                  assert r.status == 200, url
+                  return r.read()
+          def git_sha(data):
+              return sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
+          scripts = {}
+          for label,(commit,expected) in PINNED.items():
+              body = read('https://raw.githubusercontent.com/lafstyle/lafstyle-website/'+commit+HERO)
+              assert git_sha(body)==expected, label
+              scripts[label]=body
+          assert git_sha(read(BASE+HERO))==PINNED['original'][1], 'Published hero changed; comparison aborted'
+          profile = os.environ['PROFILE']
+          w,h,dpr,cpu,rtt,down,up = (390,844,2,4,150,1.6,0.75) if profile=='mobile' else (1280,900,1,1,40,10,1)
+          out=Path('hero-comparison');out.mkdir(exist_ok=True)
+          observe = """(() => {
+            const d=window.__lafsPerformance={lcp:null,shifts:[],longTasks:[]};
+            for(const [type,cb] of [
+              ['largest-contentful-paint',e=>{d.lcp=e.startTime}],
+              ['layout-shift',e=>{if(!e.hadRecentInput)d.shifts.push({t:e.startTime,v:e.value,sources:(e.sources||[]).map(s=>({tag:s.node?.tagName||null,cls:String(s.node?.className||'').slice(0,100)}))})}],
+              ['longtask',e=>d.longTasks.push({t:e.startTime,d:e.duration})]
+            ]){try{new PerformanceObserver(list=>list.getEntries().forEach(cb)).observe({type,buffered:true})}catch(e){}}
+          })()"""
+          def context_for(browser,label):
+              ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=dpr,
+                  is_mobile=profile=='mobile',has_touch=profile=='mobile',service_workers='block')
+              def allow(route):
+                  u=urlsplit(route.request.url)
+                  if u.scheme=='https' and u.netloc=='lafstyle.jp' and route.request.method in ('GET','HEAD'):
+                      if u.path==HERO:
+                          # Both pinned scripts use the same local fulfillment path; no candidate is deployed.
+                          route.fulfill(status=200,content_type='application/javascript; charset=utf-8',body=scripts[label])
+                      else:
+                          route.continue_()
+                  else:
+                      route.abort()
+              ctx.route('**/*',allow)
+              page=ctx.new_page()
+              errors=[];failures=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('requestfailed',lambda r:failures.append({'url':r.url,'error':r.failure}) if urlsplit(r.url).netloc=='lafstyle.jp' else None)
+              page.on('response',lambda r:failures.append({'url':r.url,'status':r.status}) if urlsplit(r.url).netloc=='lafstyle.jp' and r.status>=400 else None)
+              page.add_init_script(observe)
+              cdp=ctx.new_cdp_session(page)
+              cdp.send('Network.enable')
+              cdp.send('Network.setCacheDisabled',{'cacheDisabled':True})
+              cdp.send('Network.emulateNetworkConditions',{'offline':False,'latency':rtt,'downloadThroughput':down*1000000/8,'uploadThroughput':up*1000000/8})
+              cdp.send('Emulation.setCPUThrottlingRate',{'rate':cpu})
+              return ctx,page,errors,failures
+          samples={'original':[],'candidate':[]}
+          with sync_playwright() as p:
+              browser=p.chromium.launch(headless=True)
+              for trial in range(1,4):
+                  # Alternate order to reduce runner and connection-order bias.
+                  order=('original','candidate') if trial%2 else ('candidate','original')
+                  for label in order:
+                      ctx,page,errors,failures=context_for(browser,label)
+                      r=page.goto(BASE+'/',wait_until='domcontentloaded',timeout=45000)
+                      assert r and r.ok
+                      page.wait_for_function("typeof activeScene !== 'undefined' && activeScene===0",timeout=15000)
+                      initial=page.evaluate("""() => ({count:document.querySelector('.copy .metric strong')?.textContent,cta:document.querySelector('.copy .cta.secondary')?.tagName,href:document.querySelector('.copy .cta.secondary')?.getAttribute('href')})""")
+                      page.wait_for_timeout(max(0,10000-int(page.evaluate('performance.now()'))))
+                      data=page.evaluate("""() => {
+                        const n=performance.getEntriesByType('navigation')[0], d=window.__lafsPerformance;
+                        let max=0,sum=0,first=0,last=0;
+                        for(const s of d.shifts){if(s.t-last>1000||s.t-first>5000){sum=0;first=s.t;}sum+=s.v;last=s.t;max=Math.max(max,sum);}
+                        return {lcpMs:d.lcp===null?null:Math.round(d.lcp),cls:Number(max.toFixed(4)),
+                          loadMs:Math.round(n.loadEventEnd),longTaskBlockingMs:Math.round(d.longTasks.reduce((a,r)=>a+Math.max(0,r.d-50),0)),
+                          shifts:d.shifts,canvasVisible:getComputedStyle(document.querySelector('canvas')).visibility==='visible',
+                          pageWidth:document.documentElement.scrollWidth,viewportWidth:document.documentElement.clientWidth};
+                      }""")
+                      data.update(profile=profile,version=label,trial=trial,initial=initial,errors=errors,firstPartyFailures=failures)
+                      samples[label].append(data)
+                      print('SAMPLE '+json.dumps(data,ensure_ascii=False),flush=True)
+                      assert not errors and not failures,(label,errors,failures)
+                      if label=='candidate':
+                          assert initial=={'count':'110以上','cta':'A','href':'#contact'},initial
+                      if trial==1:
+                          page.screenshot(path=str(out/(label+'-startup.png')),timeout=20000)
+                      ctx.close()
+              summary={}
+              for label,rows in samples.items():
+                  keys=['lcpMs','cls','loadMs','longTaskBlockingMs']
+                  summary[label]={k:median([r[k] for r in rows if r[k] is not None]) if any(r[k] is not None for r in rows) else None for k in keys}
+              print('COMPARE '+profile+' '+json.dumps(summary),flush=True)
+              (out/'comparison.json').write_text(json.dumps({'profile':profile,'medians':summary,'samples':samples},ensure_ascii=False,indent=2))
+              # Real candidate script, manual timeline control, no actual outgoing analytics.
+              ctx,page,errors,failures=context_for(browser,'candidate')
+              response=page.goto(BASE+'/?t=0',wait_until='domcontentloaded',timeout=45000)
+              assert response and response.ok
+              page.wait_for_load_state('load',timeout=45000)
+              page.wait_for_function("typeof lastDraw !== 'undefined' && lastDraw===0",timeout=20000)
+              hero=page.locator('.hero')
+              first=hero.locator('.copy')
+              expect(first.locator('.metric strong').first).to_have_text('110以上')
+              expect(first.locator('a.cta.secondary')).to_have_attribute('href','#contact')
+              original_markup=first.evaluate('el=>el.innerHTML')
+              pause=page.locator('.mobile95-pause' if profile=='mobile' else '.controls > button')
+              expect(pause).to_have_attribute('aria-pressed','true')
+              pause.click()
+              expect(pause).to_have_attribute('aria-pressed','false')
+              pause.click()
+              expect(pause).to_have_attribute('aria-pressed','true')
+              def set_scene(seconds,scene):
+                  page.evaluate("""v=>{const el=document.querySelector('.controls input[type=range]');el.value=String(v*100);el.dispatchEvent(new Event('input',{bubbles:true}));}""",seconds)
+                  expect(hero).to_have_attribute('data-scene',str(scene),timeout=20000)
+                  page.wait_for_function("v=>typeof lastDraw !== 'undefined' && Math.abs(lastDraw-v)<0.01",arg=seconds,timeout=20000)
+                  expect(hero.locator('canvas')).to_be_visible()
+                  page.wait_for_function("""() => {const c=document.querySelector('.hero canvas'),x=c.getContext('2d');const d=x.getImageData(0,0,c.width,c.height).data;for(let i=3;i<d.length;i+=400){if(d[i]>0)return true;}return false;}""",timeout=20000)
+                  assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1')
+              for seconds,scene in ((0,0),(13,1),(24,2),(45,3),(57.5,0)):
+                  set_scene(seconds,scene)
+                  page.screenshot(path=str(out/('candidate-scene-'+str(scene)+'-'+str(seconds)+'.png')),timeout=20000)
+              expect(first.locator('.metric strong').first).to_have_text('110以上')
+              assert first.evaluate('el=>el.innerHTML')==original_markup,'First scene markup changed after cycling'
+              def count():
+                  return page.evaluate("()=>(window.dataLayer||[]).filter(e=>e[0]==='event'&&e[1]==='consultation_click').length")
+              before=count()
+              page.evaluate("window.addEventListener('click',e=>e.preventDefault(),{once:true})")
+              first.locator('a.cta.secondary').click()
+              assert count()==before+1,'First scene consultation event'
+              set_scene(45,3)
+              before=count()
+              first.locator('button.cta').click()
+              assert count()==before+1,'Fourth scene consultation event'
+              assert not errors and not failures,(errors,failures)
+              print('PASS HERO '+profile+' four scenes, first scene restored, correct count, pause/resume, canvas, both consultation events',flush=True)
+              ctx.close()
+              browser.close()
+          PY
+      - name: Save comparison evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: hero-comparison-${{ matrix.profile }}
+          path: hero-comparison/
+          if-no-files-found: ignore
+          retention-days: 14
