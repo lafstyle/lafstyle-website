@@ -22,3 +22,23 @@ def add_diagnosis_cta(s):
     contacts[0].insert_after(block)
     style = s.new_tag('style', id='lafs-journal-diagnosis-style'); style.string = CSS
     s.head.append(style)
+
+
+def validate_diagnosis_cta(s, root, approved):
+    """Fail closed if the generated article loses the CTA or duplicates tracking."""
+    if not (root / 'diagnosis/index.html').is_file():
+        raise ValueError('Missing diagnosis destination')
+    links = s.select('a[data-lafs-journal-diagnosis]')
+    if len(links) != 1 or links[0].get('href') != 'https://lafstyle.jp/diagnosis/':
+        raise ValueError('Missing or duplicate Journal diagnosis CTA')
+    if len(s.select('.lafs-journal-diagnosis')) != 1 or len(s.select('#lafs-journal-diagnosis-style')) != 1:
+        raise ValueError('Missing or duplicate Journal diagnosis design')
+    cta = s.select_one('.journal-cta-copy') or s.select_one('.journal-cta')
+    if cta is None or len([a for a in cta.select('a[href]') if a['href'].endswith('#contact')]) != 1:
+        raise ValueError('Missing or duplicate Journal consultation CTA')
+    tracking = [t for t in s.find_all('script') if 'diagnosis_click' in t.get_text()]
+    if approved:
+        if len(tracking) != 1 or "gtag('config'" not in tracking[0].get_text():
+            raise ValueError('Missing or duplicate Journal diagnosis tracking')
+    elif tracking:
+        raise ValueError('Diagnosis tracking present in private candidate')

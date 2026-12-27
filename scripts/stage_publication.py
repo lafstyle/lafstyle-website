@@ -1,3 +1,4 @@
+from journal_cta import validate_diagnosis_cta
 from journal_design import decorate, card as design_card, category as design_category, copy_for
 """Offline publication candidate builder. Never writes to the source or pushes Git."""
 import argparse, hashlib, html, json, re, shutil
@@ -47,6 +48,7 @@ def build(root, preview, review, output, approved=False):
         for t in s.find_all(string=lambda x: x and '確認用' in x):
             if t.parent.name not in ('script','style'): t.replace_with(str(t).replace('確認用',''))
     decorate(s, root, a, slug)
+    validate_diagnosis_cta(s, root, approved)
     (output/rel/'index.html').write_text(str(s))
     e=html.escape; title=e(a['title']); desc=e(a['description']); cat=e(a['category'])
     card=design_card(a,slug,now[:10] if approved else None)
