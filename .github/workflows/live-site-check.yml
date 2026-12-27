@@ -80,3 +80,140 @@ jobs:
                       raise
                   time.sleep(8)
           PY
+  browser:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Install headless browser for read-only verification
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Test actual public pages with external traffic blocked
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright, expect
+          
+          BASE = 'https://lafstyle.jp'
+          DIR = Path('browser-evidence')
+          DIR.mkdir(exist_ok=True)
+          
+          def route_request(route):
+              url = urlsplit(route.request.url)
+              if url.scheme == 'https' and url.netloc == 'lafstyle.jp' and route.request.method in ('GET', 'HEAD'):
+                  route.continue_()
+              else:
+                  route.abort()
+          
+          def visit(page, path):
+              response = page.goto(BASE + path, wait_until='domcontentloaded', timeout=30000)
+              assert response and response.ok, path
+              expect(page.locator('h1')).to_have_count(1)
+              page.evaluate('document.fonts.ready')
+              sizes = page.evaluate('({viewport:document.documentElement.clientWidth, scroll:document.documentElement.scrollWidth})')
+              assert sizes['scroll'] <= sizes['viewport'] + 1, (path, sizes)
+          
+          def output(page, key, value):
+              expect(page.locator('#sim-' + key)).to_have_text(value)
+          
+          def verify_click(page, locator, event):
+              expect(locator).to_have_count(1)
+              expect(locator).to_be_visible()
+              before = page.evaluate("(name) => (window.dataLayer || []).filter(x => x[0] === 'event' && x[1] === name).length", event)
+              page.evaluate("window.addEventListener('click', e => e.preventDefault(), {once:true})")
+              locator.click()
+              after = page.evaluate("(name) => (window.dataLayer || []).filter(x => x[0] === 'event' && x[1] === name).length", event)
+              assert after - before == 1, (event, before, after)
+          
+          def ctas(page):
+              verify_click(page, page.locator('a[href="https://lafstyle.jp/diagnosis/"]'), 'diagnosis_click')
+              verify_click(page, page.locator('.journal-cta a[href="https://lafstyle.jp/#contact"]'), 'consultation_click')
+          
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              for width in (390, 1280):
+                  context = browser.new_context(viewport={'width':width, 'height':900}, service_workers='block')
+                  context.route('**/*', route_request)
+                  page = context.new_page()
+                  errors = []
+                  page.on('pageerror', lambda error: errors.append(str(error)))
+          
+                  visit(page, '/column/')
+                  cards = page.locator('.journal-grid article')
+                  total = cards.count()
+                  assert total >= 11
+                  expect(page.locator('.journal-grid article:visible')).to_have_count(9)
+                  page.get_by_role('button', name='次へ', exact=True).click()
+                  expect(page.locator('.journal-grid article:visible')).to_have_count(min(9, total-9))
+                  page.get_by_role('button', name='SNS', exact=True).click()
+                  visible = page.locator('.journal-grid article:visible')
+                  assert visible.count() > 0 and all(c.get_attribute('data-category') == 'SNS' for c in visible.all())
+                  page.get_by_role('button', name='すべてのカテゴリー', exact=True).click()
+                  search = page.get_by_role('searchbox')
+                  search.fill('no-match-lafs-qa-7193')
+                  expect(visible).to_have_count(0)
+                  search.fill('ホームページへのアクセスが増えても')
+                  expect(visible).to_have_count(1)
+                  visible.locator('h2 a').click()
+                  expect(page).to_have_url(BASE + '/column/journal-website-conversion/')
+                  print('PASS listing pagination, category, search and article navigation', width, flush=True)
+          
+                  visit(page, '/column/journal-ad-report/')
+                  boxes = page.locator('.checklist input')
+                  expect(boxes).to_have_count(7)
+                  boxes.nth(0).check(); boxes.nth(1).check()
+                  expect(page.locator('#count')).to_have_text('2 / 7')
+                  boxes.nth(0).uncheck()
+                  expect(page.locator('#count')).to_have_text('1 / 7')
+                  page.locator('#count').scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'ad-{width}.png'))
+                  ctas(page)
+                  print('PASS ad checklist and local CTA event counts', width, flush=True)
+          
+                  visit(page, '/column/journal-sns-outsourcing/')
+                  output(page, 'cpl', '20,000円'); output(page, 'orders', '2件')
+                  output(page, 'cpa', '100,000円'); output(page, 'net', '100,000円')
+                  page.locator('#sim-leads').fill('20')
+                  output(page, 'cpl', '10,000円'); output(page, 'orders', '4件')
+                  output(page, 'cpa', '50,000円'); output(page, 'net', '400,000円')
+                  page.locator('#sim-leads').fill('0')
+                  output(page, 'cpl', '算出不可'); output(page, 'net', '-200,000円')
+                  page.locator('#sim-rate').fill('101')
+                  output(page, 'cpl', '—')
+                  expect(page.locator('#sim-error')).not_to_be_empty()
+                  page.locator('#sim-rate').fill('20'); page.locator('#sim-leads').fill('20')
+                  page.locator('#sim-cost').scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'sns-{width}.png'))
+                  ctas(page)
+                  print('PASS SNS calculator normal, zero, invalid input and local CTA events', width, flush=True)
+          
+                  visit(page, '/column/journal-website-conversion/')
+                  output(page, 'before', '12件'); output(page, 'after', '18件'); output(page, 'delta', '+6件')
+                  page.locator('#sim-sessions').fill('2000')
+                  output(page, 'before', '24件'); output(page, 'after', '36件'); output(page, 'delta', '+12件')
+                  page.locator('#sim-target').fill('0')
+                  output(page, 'after', '0件'); output(page, 'delta', '-24件')
+                  page.locator('#sim-current').fill('')
+                  output(page, 'before', '—')
+                  page.locator('#sim-current').fill('1.2'); page.locator('#sim-target').fill('1.8')
+                  page.locator('#sim-sessions').scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'website-{width}.png'))
+                  ctas(page)
+                  page.locator('a[href="https://lafstyle.jp/diagnosis/"]').click()
+                  expect(page).to_have_url(BASE + '/diagnosis/')
+                  expect(page.locator('h1')).to_be_visible()
+                  assert not errors, errors
+                  print('PASS website calculator, local CTA events, diagnosis navigation, no page errors', width, flush=True)
+                  context.close()
+              browser.close()
+          PY
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-live-browser-evidence
+          path: browser-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
