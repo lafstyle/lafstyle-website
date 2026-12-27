@@ -1,0 +1,98 @@
+name: LaFS Service Candidate Check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/service-candidate-check.yml']
+permissions: {}
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Check candidate pages without deploying or sending analytics
+        run: |
+          python3 - <<'PY'
+          from urllib.request import urlopen,Request
+          from urllib.parse import urlsplit
+          from hashlib import sha1
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from playwright.sync_api import sync_playwright,expect
+          import json
+          BASE='https://lafstyle.jp'
+          pins=json.loads('{"strategy":{"original":"c055557742ed16a60a55ecb3e97f3037a5a64051","candidate":"b36bb227914062b1793cd98fca2c9189d674eb83"},"sns":{"original":"f042131896f5a9ecc57482deb6ecae712c8754f0","candidate":"2355b4b5baaa66e7eec7d4fc026a84595ecc1154"},"advertising":{"original":"1237bb82a7e1f6f3dace7f82277a028a5348cd33","candidate":"efd016b803a41d1c734d7a2e6d495739bbec10cf"},"recruitment":{"original":"d7e3f7e9d4b71643b0a1738082f0e90450505ac0","candidate":"dcfb051a63e0070979f9f9c00b44687ea0b545a9"},"web-line":{"original":"4fd43c6c9695421ae9f10050b135d3569dbdadcb","candidate":"385e6ad2823071506109924d9824bdf6d59b7308"}}')
+          pages={}
+          def get(url):
+              with urlopen(Request(url,headers={'User-Agent':'LaFS service candidate check','Cache-Control':'no-cache'}),timeout=20) as r:
+                  return r.read()
+          def blob(b):
+              return sha1(b'blob '+str(len(b)).encode()+b'\0'+b).hexdigest()
+          class Structure(HTMLParser):
+              def __init__(self,b):
+                  super().__init__();self.links=[];self.styles=[];self.scripts=[];self.active=None;self.feed(b.decode())
+              def handle_starttag(self,t,a):
+                  if t=='a':self.links.append(dict(a))
+                  if t in ('script','style'):self.active=t;getattr(self,t+'s').append([a,''])
+              def handle_data(self,d):
+                  if self.active:getattr(self,self.active+'s')[-1][1]+=d
+              def handle_endtag(self,t):
+                  if t==self.active:self.active=None
+          for slug,p in pins.items():
+              path='/services/'+slug+'/'
+              original=get(BASE+path)
+              assert blob(original)==p['original'],slug
+              candidate=get('https://raw.githubusercontent.com/lafstyle/lafstyle-website/3b85d456a3fb916d2262ba1329b7fef4cb19a6e0'+path+'index.html')
+              assert blob(candidate)==p['candidate'],slug
+              a,b=Structure(original),Structure(candidate)
+              assert (a.links,a.styles,a.scripts)==(b.links,b.styles,b.scripts),slug
+              pages[path]=candidate
+          out=Path('service-evidence');out.mkdir(exist_ok=True)
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width in (390,1280):
+                  context=browser.new_context(viewport={'width':width,'height':844 if width==390 else 900},service_workers='block',reduced_motion='reduce')
+                  def route(r):
+                      u=urlsplit(r.request.url)
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):r.abort()
+                      elif u.path in pages:r.fulfill(status=200,content_type='text/html; charset=utf-8',body=pages[u.path])
+                      else:r.continue_()
+                  context.route('**/*',route)
+                  page=context.new_page();errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  for path in pages:
+                      response=page.goto(BASE+path,wait_until='load')
+                      assert response.ok
+                      expect(page.locator('.faq details')).to_have_count(5)
+                      expect(page.locator('.steps > div')).to_have_count(3)
+                      for detail in page.locator('.faq details').all():
+                          expect(detail.locator('p')).to_be_hidden()
+                          detail.locator('summary').click()
+                          expect(detail.locator('p')).to_be_visible()
+                          assert detail.locator('p').inner_text().strip()
+                          detail.locator('summary').click()
+                          expect(detail.locator('p')).to_be_hidden()
+                      assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth+1')
+                      for dest,event in [('../../#contact','consultation_click'),('../../diagnosis/','diagnosis_click'),('../../booking/','booking_click')]:
+                          link=page.locator('a[href="'+dest+'"]').first if dest=='../../#contact' else page.locator('.diagnosis a[href="'+dest+'"]')
+                          count=lambda:page.evaluate("(e)=>(window.dataLayer||[]).filter(x=>x[0]==='event'&&x[1]===e).length",event)
+                          n=count()
+                          page.evaluate("window.addEventListener('click',e=>e.preventDefault(),{once:true})")
+                          link.click()
+                          assert count()==n+1,(path,event)
+                      page.locator('.faq').scroll_into_view_if_needed()
+                      page.screenshot(path=str(out/(path.split('/')[2]+'-'+str(width)+'.png')))
+                      assert not errors,errors
+                      print('PASS SERVICE',width,path,'five FAQ, three steps, original links and styles, local CTA events',flush=True)
+                  context.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: service-candidate-evidence
+          path: service-evidence/
+          retention-days: 7
