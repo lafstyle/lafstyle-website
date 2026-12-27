@@ -1,0 +1,82 @@
+name: LaFS Live Site Check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/live-site-check.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify public pages without executing analytics or submitting forms
+        run: |
+          python3 - <<'PY'
+          import time
+          from html.parser import HTMLParser
+          from urllib.request import Request, urlopen
+          from urllib.parse import urljoin
+          from xml.etree import ElementTree
+          base = 'https://lafstyle.jp/'
+          slugs = ('journal-ad-report', 'journal-sns-outsourcing', 'journal-website-conversion')
+          class Page(HTMLParser):
+              def __init__(self, source):
+                  super().__init__()
+                  self.links = []
+                  self.canonical = []
+                  self.robots = []
+                  self.ids = set()
+                  self.feed(source)
+              def handle_starttag(self, tag, attrs):
+                  a = dict(attrs)
+                  if a.get('id'):
+                      self.ids.add(a['id'])
+                  if tag == 'a' and a.get('href'):
+                      self.links.append(a['href'])
+                  if tag == 'link' and a.get('rel') == 'canonical':
+                      self.canonical.append(a.get('href'))
+                  if tag == 'meta' and a.get('name') == 'robots':
+                      self.robots.append(a.get('content', ''))
+          def get(path):
+              url = urljoin(base, path)
+              with urlopen(Request(url, headers={'User-Agent': 'LaFS public availability check', 'Cache-Control': 'no-cache'}), timeout=12) as r:
+                  assert r.status == 200, url
+                  assert r.geturl().startswith(base), r.geturl()
+                  return r.read().decode('utf-8')
+          def run():
+              home = Page(get(''))
+              assert 'insights' in home.ids and 'contact' in home.ids
+              assert urljoin(base, 'column/journal-website-conversion/') in {urljoin(base, x) for x in home.links}
+              print('PASS homepage latest article and contact anchor', flush=True)
+              listing = Page(get('column/'))
+              listed = {urljoin(base+'column/', x) for x in listing.links}
+              for slug in slugs:
+                  path = 'column/'+slug+'/'
+                  url = base+path
+                  assert url in listed, path
+                  source = get(path)
+                  article = Page(source)
+                  assert article.canonical == [url], path
+                  assert not any('noindex' in x.lower() for x in article.robots), path
+                  links = {urljoin(url, x) for x in article.links}
+                  assert base+'diagnosis/' in links, path
+                  assert base+'#contact' in links, path
+                  assert 'diagnosis_click' in source and 'G-0BVVTLFEC9' in source, path
+                  print('PASS', path, 'HTTP / canonical / CTA links / tracking source', flush=True)
+              diagnosis = get('diagnosis/')
+              assert 'diagnosis_complete' in diagnosis
+              print('PASS diagnosis HTTP and completion tracking source', flush=True)
+              locs = {x.text for x in ElementTree.fromstring(get('sitemap.xml')).iter('{http://www.sitemaps.org/schemas/sitemap/0.9}loc')}
+              assert all(base+'column/'+slug+'/' in locs for slug in slugs)
+              print('PASS sitemap contains all three recent articles', flush=True)
+          for attempt in range(3):
+              try:
+                  run()
+                  break
+              except Exception as exc:
+                  print('Attempt', attempt+1, type(exc).__name__, str(exc), flush=True)
+                  if attempt == 2:
+                      raise
+                  time.sleep(8)
+          PY
