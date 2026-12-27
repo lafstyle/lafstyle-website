@@ -343,6 +343,61 @@ jobs:
                   assert open_mock('GET') is None
                   assert not errors, errors
                   print('PASS booking consent handoff', width, 'no sharing, valid sharing, expired, no consent, removed; mocked backend only', flush=True)
+                  # Verify the five detailed case studies and the existing lead-generation links.
+                  visit(page, '/works/')
+                  expect(page.locator('.w78-item')).to_have_count(18)
+                  expect(page.locator('.case-jumps a')).to_have_count(5)
+                  expect(page.locator('.case-detail')).to_have_count(5)
+                  for category in ('SNS', '広告', '戦略', '採用', '制作', '研修'):
+                      tab = page.locator('.w78-tabs button').filter(has_text=category)
+                      expected = page.locator('.w78-item[data-cat="' + category + '"]').count()
+                      assert expected > 0, category
+                      tab.click()
+                      expect(tab).to_have_attribute('aria-pressed', 'true')
+                      expect(page.locator('.w78-item:visible')).to_have_count(expected)
+                      assert all(c.get_attribute('data-cat') == category for c in page.locator('.w78-item:visible').all())
+                  # Jumping to a case outside the active filter must reveal and expand it.
+                  page.locator('.case-jumps a[href="#case-1"]').click()
+                  expect(page.locator('.w78-tabs button[data-filter="すべて"]')).to_have_attribute('aria-pressed', 'true')
+                  expect(page.locator('.w78-item:visible')).to_have_count(18)
+                  cases = {
+                      1: ('施工事例の見せ方', ['1件', '5件']),
+                      10: ('LP・HP・公式LINE', ['700%', '1,800%']),
+                      11: ('Meta広告の運用と効果検証', ['300%', '600%']),
+                      12: ('ホワイトペーパー', ['100', '70']),
+                      13: ('職場の雰囲気や働き方', ['0件', '平均3件']),
+                  }
+                  for case_id, (description, metrics) in cases.items():
+                      case = page.locator('#case-' + str(case_id))
+                      page.locator('.case-jumps a[href="#case-' + str(case_id) + '"]').click()
+                      expect(case).to_be_visible()
+                      detail = case.locator('.case-detail')
+                      expect(detail.locator('.case-detail-body')).to_be_visible()
+                      expect(detail).to_contain_text(description)
+                      expect(detail.locator('.case-bar strong')).to_have_text(metrics)
+                      grid = detail.locator('.case-detail-grid')
+                      columns = grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                      assert columns == (1 if width <= 650 else 2), (case_id, width, columns)
+                      for dest, event in (('diagnosis', 'diagnosis_click'), ('booking', 'booking_click')):
+                          link = detail.locator('.case-next a[href="../' + dest + '/"]')
+                          assert link.bounding_box()['height'] >= 44, (case_id, dest, width)
+                          verify_click(page, link, event)
+                      detail.locator('summary').click()
+                      expect(detail.locator('.case-detail-body')).to_be_hidden()
+                      page.locator('.case-jumps a[href="#case-' + str(case_id) + '"]').click()
+                      expect(detail.locator('.case-detail-body')).to_be_visible()
+                  visit(page, '/works/#case-10')
+                  detail = page.locator('#case-10 .case-detail')
+                  expect(detail.locator('.case-detail-body')).to_be_visible()
+                  detail.scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'works-detail-{width}.png'))
+                  detail.locator('a[href="../diagnosis/"]').click()
+                  expect(page).to_have_url(BASE + '/diagnosis/')
+                  visit(page, '/works/#case-10')
+                  page.locator('#case-10 .case-detail a[href="../booking/"]').click()
+                  expect(page).to_have_url(BASE + '/booking/')
+                  assert not errors, errors
+                  print('PASS works case-study navigation', width, 'six filters, five descriptions and metrics, expand/collapse, deep links, local CTA events and navigation', flush=True)
                   context.close()
               browser.close()
           PY
