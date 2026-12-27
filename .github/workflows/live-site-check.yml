@@ -274,6 +274,75 @@ jobs:
                   page.screenshot(path=str(DIR / f'diagnosis-recommendations-{width}.png'))
                   assert not errors, errors
                   print('PASS diagnosis recommendations', width, '20 combinations, real 24-question flow, no opt-in or submission', flush=True)
+                  # Intercept the approved booking endpoint locally. No request reaches Apps Script.
+                  from urllib.parse import parse_qs
+                  from json import loads
+                  target = 'https://script.google.com/macros/s/AKfycbwBOXK1EYgKOGsa_hG01Ayp_qOrXZlFuOL81eayL__vYDqRjjO4W9Z9V5lddZ5fU61dpQ/exec'
+                  captured = []
+                  def mock_booking(route):
+                      captured.append((route.request.method, route.request.url, route.request.post_data))
+                      route.fulfill(status=200, content_type='text/html; charset=utf-8',
+                                    body='<!doctype html><html><body><h1 id="mock-booking">Mock booking</h1></body></html>')
+                  context.route(lambda url: url.split('?', 1)[0] == target, mock_booking)
+                  def open_mock(method):
+                      before = len(captured)
+                      page.locator('#go').click()
+                      expect(page.locator('#mock-booking')).to_be_visible()
+                      assert len(captured) == before + 1, captured
+                      req_method, url, body = captured[-1]
+                      assert req_method == method and urlsplit(url).query == '', (req_method, url)
+                      return body
+                  # Use the genuine diagnosis result from the preceding test, without sharing.
+                  page.get_by_role('link', name='オンライン無料相談を予約する', exact=True).click()
+                  expect(page).to_have_url(BASE + '/booking/')
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  expect(page.locator('#analytics')).not_to_be_checked()
+                  assert open_mock('GET') is None
+                  # Repeat the real 24-question flow and enable only diagnosis sharing.
+                  visit(page, '/diagnosis/')
+                  page.get_by_role('button', name='計測なしで始める', exact=True).click()
+                  page.locator('#profile select[name="goal"]').select_option('3')
+                  page.locator('#profile button[type="submit"]').click()
+                  for j in range(24):
+                      page.locator('.choice').nth(0 if 12 <= j < 16 else 2).click()
+                      page.locator('#next').click()
+                  payload = page.evaluate('window.diagnosisPayload')
+                  page.locator('#shareConsent').check()
+                  page.get_by_role('link', name='オンライン無料相談を予約する', exact=True).click()
+                  expect(page).to_have_url(BASE + '/booking/?from=diagnosis')
+                  expect(page.locator('#diagnosisShared')).to_be_visible()
+                  expect(page.locator('#analytics')).not_to_be_checked()
+                  assert page.evaluate("sessionStorage.getItem('LaFS_diagnosis790')") is None
+                  page.screenshot(path=str(DIR / f'booking-consent-{width}.png'))
+                  fields = parse_qs(open_mock('POST'))
+                  assert set(fields) == {'action', 'snapshot'} and fields['action'] == ['diagnosis790'], fields
+                  snapshot = loads(fields['snapshot'][0])
+                  assert set(snapshot) == {'v','consent','i','s','b','g','u','a'}
+                  assert snapshot['v'] == 1 and snapshot['consent'] is True
+                  assert snapshot['g'] == payload['goal'] and snapshot['u'] == payload['use']
+                  assert snapshot['a'] == [a['value'] for a in payload['answers']]
+                  assert all(isinstance(snapshot[k], int) and snapshot[k] >= 0 for k in ('i','s','b'))
+                  # Expired, non-consented and explicitly removed snapshots must never be posted.
+                  def load_snapshot(value, age_ms=0):
+                      visit(page, '/booking/')
+                      page.evaluate("""([value, age]) => sessionStorage.setItem('LaFS_diagnosis790',
+                          JSON.stringify({at:Date.now()-age,snapshot:value}))""", [value, age_ms])
+                      visit(page, '/booking/?from=diagnosis')
+                      assert page.evaluate("sessionStorage.getItem('LaFS_diagnosis790')") is None
+                  load_snapshot(snapshot, 16 * 60 * 1000)
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  assert open_mock('GET') is None
+                  load_snapshot(dict(snapshot, consent=False))
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  assert open_mock('GET') is None
+                  load_snapshot(snapshot)
+                  expect(page.locator('#diagnosisShared')).to_be_visible()
+                  page.locator('#removeDiagnosis').click()
+                  expect(page).to_have_url(BASE + '/booking/')
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  assert open_mock('GET') is None
+                  assert not errors, errors
+                  print('PASS booking consent handoff', width, 'no sharing, valid sharing, expired, no consent, removed; mocked backend only', flush=True)
                   context.close()
               browser.close()
           PY
