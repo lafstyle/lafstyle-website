@@ -206,6 +206,42 @@ jobs:
                   expect(page.locator('h1')).to_be_visible()
                   assert not errors, errors
                   print('PASS website calculator, local CTA events, diagnosis navigation, no page errors', width, flush=True)
+                  services = {
+                      'strategy': ('strategy', 'journal-c33e6f436907'),
+                      'sns': ('journal-sns-outsourcing', 'sns'),
+                      'advertising': ('journal-ad-report', 'line-af29c75a16edc7a890bd1818'),
+                      'recruitment': ('recruit', 'line-0c7df1def9323d0d146b51ac'),
+                      'web-line': ('journal-website-conversion', 'line-3a1640b658581888d2c5f090'),
+                  }
+                  for service, slugs in services.items():
+                      path = '/services/' + service + '/'
+                      visit(page, path)
+                      section = page.locator('.service-journal')
+                      expect(section).to_have_count(1)
+                      expect(section.locator('.tile')).to_have_count(2)
+                      expect(section.locator('h2')).to_be_visible()
+                      columns = section.locator('.grid').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                      assert columns == (1 if width < 761 else 2), (service, width, columns)
+                      for i, slug in enumerate(slugs):
+                          card = section.locator('.tile').nth(i)
+                          expect(card.locator('h3 a')).to_have_attribute('href', '../../column/' + slug + '/')
+                          expect(card.locator('.textlink')).to_have_attribute('href', '../../column/' + slug + '/')
+                          expect(card.locator('.number')).to_contain_text('LINE限定・一部公開' if slug.startswith('line-') else '通常公開')
+                          assert card.locator('.textlink').bounding_box()['height'] >= 44, (service, slug)
+                      section.scroll_into_view_if_needed()
+                      page.screenshot(path=str(DIR / f'service-{service}-{width}.png'))
+                      verify_click(page, page.locator('.diagnosis a[href="../../diagnosis/"]'), 'diagnosis_click')
+                      verify_click(page, page.locator('.diagnosis a[href="../../booking/"]'), 'booking_click')
+                      verify_click(page, page.locator('.hero a[href="../../#contact"]'), 'consultation_click')
+                      for i, slug in enumerate(slugs):
+                          visit(page, path)
+                          with page.expect_navigation(wait_until='domcontentloaded') as navigation:
+                              page.locator('.service-journal .tile').nth(i).locator('.textlink').click()
+                          assert navigation.value and navigation.value.ok, (service, slug)
+                          expect(page).to_have_url(BASE + '/column/' + slug + '/')
+                          expect(page.locator('h1')).to_be_visible()
+                      assert not errors, errors
+                      print('PASS service', service, width, 'layout, article links, labels and local CTA events', flush=True)
                   context.close()
               browser.close()
           PY
