@@ -1,11 +1,11 @@
 name: LaFS Site Quality Check
 on:
   push:
-    branches: [main, site-quality-20261228]
-    paths: ['index.html', 'services/**', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
+    branches: [main, site-quality-20261228, acquisition-pages-20261228]
+    paths: ['index.html', 'services/**', 'partners/**', 'sitemap.xml', 'llms.txt', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
   pull_request:
     branches: [main]
-    paths: ['index.html', 'services/**', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
+    paths: ['index.html', 'services/**', 'partners/**', 'sitemap.xml', 'llms.txt', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -92,7 +92,7 @@ jobs:
                       expect(btn).to_have_attribute('aria-expanded','true')
                       panel=page.locator('#'+btn.get_attribute('aria-controls'))
                       expect(panel).not_to_have_attribute('inert','')
-                      if i<5:expect(panel.locator('a.lafs-service-detail')).to_have_count(1)
+                      expect(panel.locator('a.lafs-service-detail')).to_have_count(1)
                   for detail in page.locator('#lafs-faq details').all():
                       detail.locator('summary').click()
                       expect(detail.locator('p')).to_be_visible()
@@ -329,6 +329,74 @@ jobs:
                   assert open_mock('GET') is None
                   assert not errors, errors
                   print('PASS booking consent handoff', width, 'no sharing, valid sharing, expired, no consent, removed; mocked backend only', flush=True)
+                  # New acquisition pages: actual links, local tracking, responsive layout, and metadata.
+                  visit(page, '/')
+                  page.locator('.s76-trigger').nth(5).click()
+                  link = page.locator('#s76-panel-5 a.lafs-service-detail')
+                  expect(link).to_be_visible()
+                  link.click()
+                  expect(page).to_have_url(BASE + '/services/training/')
+                  visit(page, '/')
+                  partner = page.locator('footer a[href="partners/"]')
+                  partner.click()
+                  expect(page).to_have_url(BASE + '/partners/')
+                  paths = {'/services/training/': '../../', '/partners/': '../'}
+                  for path, root in paths.items():
+                      visit(page, path)
+                      assert page.locator('link[rel=canonical]').get_attribute('href') == BASE + path
+                      assert page.locator('meta[property="og:url"]').get_attribute('content') == BASE + path
+                      import json
+                      graph = json.loads(page.locator('script[type="application/ld+json"]').first.text_content())['@graph']
+                      assert graph[0]['url'] == BASE + path
+                      assert graph[0]['@type'] == ('Service' if 'training' in path else 'WebPage')
+                      assert graph[1]['itemListElement'][-1]['item'] == BASE + path
+                      expect(page.locator('#support .tile')).to_have_count(4)
+                      assert page.locator('#support .grid').evaluate("e=>getComputedStyle(e).gridTemplateColumns.split(' ').length") == (1 if width<761 else 2)
+                      expect(page.locator('.steps > div')).to_have_count(3)
+                      expect(page.locator('.faq details')).to_have_count(5)
+                      for detail in page.locator('.faq details').all():
+                          detail.locator('summary').click()
+                          expect(detail.locator('p')).to_be_visible()
+                          detail.locator('summary').click()
+                          expect(detail.locator('p')).to_be_hidden()
+                      assert page.locator('header img').evaluate('e=>e.complete && e.naturalWidth>0')
+                      for link in page.locator('a[href]').all():
+                          href=link.evaluate('e=>e.href')
+                          u=urlsplit(href)
+                          assert u.netloc=='lafstyle.jp',href
+                          target=(ROOT/unquote(u.path).lstrip('/')).resolve()
+                          if target.is_dir():target=target/'index.html'
+                          assert target.is_file(),href
+                          if u.fragment:
+                              from html.parser import HTMLParser
+                              class Ids(HTMLParser):
+                                  def __init__(self):super().__init__();self.ids=set()
+                                  def handle_starttag(self,tag,attrs):
+                                      for k,v in attrs:
+                                          if k=='id':self.ids.add(v)
+                              parser=Ids()
+                              parser.feed(target.read_text(encoding='utf-8'))
+                              assert unquote(u.fragment) in parser.ids,href
+                      for css,event in (('.hero a[href="'+root+'#contact"]','consultation_click'),('.diagnosis a[href="'+root+'booking/"]','booking_click')):
+                          target=page.locator(css)
+                          assert target.bounding_box()['height']>=44
+                          verify_click(page,target,event)
+                      page.locator('.hero').scroll_into_view_if_needed()
+                      page.screenshot(path=str(DIR / ('acquisition-'+path.strip('/').replace('/','-')+'-'+str(width)+'.png')),full_page=True)
+                      page.locator('.hero a[href="'+root+'#contact"]').click()
+                      expect(page).to_have_url(BASE+'/#contact')
+                      form=page.locator('form.c89-fields')
+                      form.locator('select[name=service]').select_option(label='企業研修・内製化支援' if 'training' in path else '業務提携・協業')
+                      assert not form.evaluate('f=>f.checkValidity()')
+                      assert not errors,errors
+                      print('PASS acquisition',path,width,'all internal links and fragments, FAQ, responsive layout, metadata, consultation and booking events, form category',flush=True)
+                  import xml.etree.ElementTree as ET
+                  sitemap=ET.parse(ROOT/'sitemap.xml')
+                  locations=[x.text for x in sitemap.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+                  assert len(locations)==len(set(locations))
+                  for path in paths:
+                      assert BASE+path in locations and BASE+path in (ROOT/'llms.txt').read_text(encoding='utf-8')
+                  print('PASS sitemap and llms.txt',width,flush=True)
                   # Verify the five detailed case studies and the existing lead-generation links.
                   visit(page, '/works/')
                   expect(page.locator('.w78-item')).to_have_count(18)
@@ -414,7 +482,7 @@ jobs:
           from urllib.request import urlopen,Request
           from hashlib import sha256
           import time
-          paths=['index.html','works/index.html','diagnosis/index.html','booking/index.html','privacy/index.html','column/index.html','column/members/index.html']+[f'services/{x}/index.html' for x in ('strategy','sns','advertising','recruitment','web-line')]
+          paths=['index.html','works/index.html','diagnosis/index.html','booking/index.html','privacy/index.html','column/index.html','column/members/index.html']+[f'services/{x}/index.html' for x in ('strategy','sns','advertising','recruitment','web-line','training')]+['partners/index.html','sitemap.xml','llms.txt']
           pending=set(paths)
           for attempt in range(12):
               for path in sorted(pending):
