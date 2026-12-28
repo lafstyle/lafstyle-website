@@ -1,0 +1,109 @@
+name: LaFS Journal Candidate Check
+on:
+  push:
+    branches: [journal-quality-20261228]
+    paths: ['column/**', '.github/workflows/journal-candidate-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Check all articles locally with external requests blocked
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit, unquote
+          from playwright.sync_api import sync_playwright, expect
+          from html.parser import HTMLParser
+          import re
+          root=Path.cwd()
+          slugs=['sns','strategy','recruit','journal-c33e6f436907','journal-901ba235f855','journal-ad-report','journal-sns-outsourcing','journal-website-conversion','line-3a1640b658581888d2c5f090','line-af29c75a16edc7a890bd1818','line-0c7df1def9323d0d146b51ac']
+          base='https://lafstyle.jp'
+          out=Path('journal-evidence');out.mkdir(exist_ok=True)
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width in (390,1280):
+                  ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block',reduced_motion='reduce')
+                  def route(r):
+                      u=urlsplit(r.request.url)
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):
+                          r.abort();return
+                      path=(root/unquote(u.path).lstrip('/')).resolve()
+                      if not path.is_relative_to(root):r.abort();return
+                      if path.is_dir():path=path/'index.html'
+                      if path.is_file():r.fulfill(path=str(path))
+                      else:r.fulfill(status=404,body='Not found')
+                  ctx.route('**/*',route)
+                  page=ctx.new_page()
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  for slug in slugs:
+                      errors.clear()
+                      path='/column/'+slug+'/'
+                      response=page.goto(base+path,wait_until='load')
+                      assert response and response.ok,slug
+                      expect(page.locator('h1')).to_have_count(1)
+                      expect(page.locator('h1')).to_be_visible()
+                      assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth+1'),(slug,width)
+                      if slug.startswith('line-'):
+                          expect(page.get_by_role('link',name='LINEで完全版を無料で読む')).to_be_visible()
+                      else:
+                          article=page.locator('article').first
+                          expect(article).to_be_visible()
+                          chars=len(re.sub(r'\s+','',article.inner_text()))
+                          assert chars>=2000,(slug,chars)
+                          assert article.locator('h2').count()>=6,slug
+                          for link in article.locator('.journal-toc a[href^="#"]').all():
+                              target=link.get_attribute('href')
+                              expect(page.locator(target)).to_have_count(1)
+                          for h in article.locator('h2').all():
+                              h.scroll_into_view_if_needed()
+                              expect(h).to_be_visible()
+                          assert page.locator('a[href="https://lafstyle.jp/diagnosis/"]').count()>=1
+                          for link in article.locator('.journal-related a').all():
+                              u=urlsplit(link.evaluate('(a)=>a.href'))
+                              if u.netloc=='lafstyle.jp':
+                                  f=root/u.path.lstrip('/')
+                                  assert (f/'index.html' if f.is_dir() else f).is_file(),(slug,u.path)
+                          if slug in ('sns','strategy','recruit'):
+                              assert article.locator('figure').count()==8
+                              assert article.locator('table').count()==3
+                              expect(page.locator('a.lafs-contact-cta')).to_be_visible()
+                              for selector,event in [('a.lafs-contact-cta','consultation_click'),('[data-lafs-journal-diagnosis]','diagnosis_click')]:
+                                  l=page.locator(selector)
+                                  before=page.evaluate("(n)=>(window.dataLayer||[]).filter(x=>x[0]==='event'&&x[1]===n).length",event)
+                                  page.evaluate("window.addEventListener('click',e=>e.preventDefault(),{once:true})")
+                                  l.click()
+                                  after=page.evaluate("(n)=>(window.dataLayer||[]).filter(x=>x[0]==='event'&&x[1]===n).length",event)
+                                  assert after==before+1,(slug,event)
+                          if slug=='journal-ad-report':
+                              page.locator('.checklist input').first.check()
+                              expect(page.locator('#count')).to_have_text('1 / 7')
+                          if slug=='journal-sns-outsourcing':
+                              expect(page.locator('#sim-cpl')).to_have_text('20,000円')
+                              page.locator('#sim-leads').fill('20')
+                              expect(page.locator('#sim-cpl')).to_have_text('10,000円')
+                          if slug=='journal-website-conversion':
+                              expect(page.locator('#sim-delta')).to_have_text('+6件')
+                              page.locator('#sim-sessions').fill('2000')
+                              expect(page.locator('#sim-delta')).to_have_text('+12件')
+                      assert not errors,(slug,errors)
+                      page.evaluate('window.scrollTo(0,0)')
+                      page.screenshot(path=str(out/f'{slug}-{width}.png'),full_page=True)
+                      print('PASS',slug,width,flush=True)
+                  ctx.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: journal-candidate-evidence
+          path: journal-evidence/
+          retention-days: 7
