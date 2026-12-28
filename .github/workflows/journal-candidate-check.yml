@@ -1,0 +1,187 @@
+name: LaFS Journal Candidate Check
+on:
+  push:
+    branches: [main, journal-quality-20261228]
+    paths: ['column/**', '.github/workflows/journal-candidate-check.yml']
+  pull_request:
+    branches: [main]
+    paths: ['column/**', '.github/workflows/journal-candidate-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Check all articles locally with external requests blocked
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit, unquote
+          from playwright.sync_api import sync_playwright, expect
+          from html.parser import HTMLParser
+          import re
+          root=Path.cwd()
+          # Discover every current and future article from the actual listing.
+          class Listing(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.cards={};self.in_card=False;self.in_heading=False;self.limited=False
+              def handle_starttag(self,tag,attrs):
+                  a=dict(attrs)
+                  if tag=='article' and 'data-category' in a:
+                      self.in_card=True;self.limited=a.get('data-access')=='line'
+                  elif self.in_card and tag=='h2':self.in_heading=True
+                  elif self.in_heading and tag=='a' and a.get('href'):
+                      href=a['href']
+                      assert re.fullmatch(r'[a-z0-9-]+/',href),('unexpected article URL',href)
+                      slug=href.rstrip('/')
+                      assert slug not in self.cards,('duplicate article',slug)
+                      self.cards[slug]=self.limited
+              def handle_endtag(self,tag):
+                  if tag=='h2':self.in_heading=False
+                  if tag=='article':self.in_card=False;self.in_heading=False
+          listing=Listing()
+          listing.feed((root/'column/index.html').read_text(encoding='utf-8'))
+          slugs=list(listing.cards)
+          assert len(slugs)>=11,'published article missing from listing'
+          for slug in slugs:
+              assert (root/'column'/slug/'index.html').is_file(),('missing article',slug)
+          print('Discovered',len(slugs),'listed articles',flush=True)
+          base='https://lafstyle.jp'
+          out=Path('journal-evidence');out.mkdir(exist_ok=True)
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width in (390,1280):
+                  ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block',reduced_motion='reduce')
+                  def route(r):
+                      u=urlsplit(r.request.url)
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):
+                          r.abort();return
+                      path=(root/unquote(u.path).lstrip('/')).resolve()
+                      if not path.is_relative_to(root):r.abort();return
+                      if path.is_dir():path=path/'index.html'
+                      if path.is_file():r.fulfill(path=str(path))
+                      else:r.fulfill(status=404,body='Not found')
+                  ctx.route('**/*',route)
+                  page=ctx.new_page()
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  for slug in slugs:
+                      errors.clear()
+                      path='/column/'+slug+'/'
+                      response=page.goto(base+path,wait_until='load')
+                      assert response and response.ok,slug
+                      expect(page.locator('h1')).to_have_count(1)
+                      expect(page.locator('h1')).to_be_visible()
+                      assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth+1'),(slug,width)
+                      if listing.cards[slug]:
+                          expect(page.get_by_role('link',name='LINEで完全版を無料で読む')).to_be_visible()
+                      else:
+                          article=page.locator('article').first
+                          expect(article).to_be_visible()
+                          chars=len(re.sub(r'\s+','',article.inner_text()))
+                          assert chars>=2000,(slug,chars)
+                          assert article.locator('h2').count()>=6,slug
+                          assert article.locator('figure').count()>=3,slug
+                          for link in article.locator('.journal-toc a[href^="#"]').all():
+                              target=link.get_attribute('href')
+                              expect(page.locator(target)).to_have_count(1)
+                          for h in article.locator('h2').all():
+                              h.scroll_into_view_if_needed()
+                              expect(h).to_be_visible()
+                          assert page.locator('a[href="https://lafstyle.jp/diagnosis/"]').count()>=1
+                          for link in article.locator('.journal-related a').all():
+                              u=urlsplit(link.evaluate('(a)=>a.href'))
+                              if u.netloc=='lafstyle.jp':
+                                  f=root/u.path.lstrip('/')
+                                  assert (f/'index.html' if f.is_dir() else f).is_file(),(slug,u.path)
+                          if slug in ('sns','strategy','recruit'):
+                              assert article.locator('figure').count()==8
+                              assert article.locator('table').count()==3
+                              expect(page.locator('a.lafs-contact-cta')).to_be_visible()
+                              for selector,event in [('a.lafs-contact-cta','consultation_click'),('[data-lafs-journal-diagnosis]','diagnosis_click')]:
+                                  l=page.locator(selector)
+                                  before=page.evaluate("(n)=>(window.dataLayer||[]).filter(x=>x[0]==='event'&&x[1]===n).length",event)
+                                  page.evaluate("window.addEventListener('click',e=>e.preventDefault(),{once:true})")
+                                  l.click()
+                                  after=page.evaluate("(n)=>(window.dataLayer||[]).filter(x=>x[0]==='event'&&x[1]===n).length",event)
+                                  assert after==before+1,(slug,event)
+                          if slug=='journal-ad-report':
+                              page.locator('.checklist input').first.check()
+                              expect(page.locator('#count')).to_have_text('1 / 7')
+                          if slug=='journal-sns-outsourcing':
+                              expect(page.locator('#sim-cpl')).to_have_text('20,000円')
+                              page.locator('#sim-leads').fill('20')
+                              expect(page.locator('#sim-cpl')).to_have_text('10,000円')
+                          if slug=='journal-website-conversion':
+                              expect(page.locator('#sim-delta')).to_have_text('+6件')
+                              page.locator('#sim-sessions').fill('2000')
+                              expect(page.locator('#sim-delta')).to_have_text('+12件')
+                      assert not errors,(slug,errors)
+                      page.evaluate('window.scrollTo(0,0)')
+                      page.screenshot(path=str(out/f'{slug}-{width}.png'),full_page=True)
+                      print('PASS',slug,width,flush=True)
+                  ctx.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: journal-candidate-evidence
+          path: journal-evidence/
+          retention-days: 7
+
+  published:
+    if: github.ref == 'refs/heads/main'
+    needs: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify actual production HTML matches tested repository version
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          from urllib.request import Request,urlopen
+          from hashlib import sha256
+          import time,re
+          class Listing(HTMLParser):
+              def __init__(self):
+                  super().__init__();self.slugs=[];self.card=False;self.heading=False
+              def handle_starttag(self,t,attrs):
+                  a=dict(attrs)
+                  if t=='article' and 'data-category' in a:self.card=True
+                  if self.card and t=='h2':self.heading=True
+                  if self.heading and t=='a' and a.get('href'):
+                      h=a['href'];assert re.fullmatch(r'[a-z0-9-]+/',h)
+                      self.slugs.append(h.rstrip('/'))
+              def handle_endtag(self,t):
+                  if t=='h2':self.heading=False
+                  if t=='article':self.card=False;self.heading=False
+          listing=Listing()
+          listing.feed(Path('column/index.html').read_text(encoding='utf-8'))
+          assert len(listing.slugs)>=11
+          paths=['column/index.html']+['column/'+s+'/index.html' for s in listing.slugs]
+          pending=set(paths)
+          for attempt in range(10):
+              for path in sorted(pending):
+                  try:
+                      url='https://lafstyle.jp/'+path.removesuffix('index.html')
+                      with urlopen(Request(url+'?journal_qa='+str(int(time.time())),headers={'User-Agent':'LaFS read-only quality verification','Cache-Control':'no-cache'}),timeout=8) as res:
+                          assert res.status==200 and res.geturl().startswith(url)
+                          actual=res.read()
+                      if sha256(actual).digest()==sha256(Path(path).read_bytes()).digest():
+                          pending.remove(path)
+                          print('LIVE MATCH',path,flush=True)
+                  except Exception as exc:
+                      print('Retry',path,type(exc).__name__,flush=True)
+              if not pending:break
+              if attempt<9:time.sleep(12)
+          assert not pending,('production has not matched tested version',sorted(pending))
+          PY
