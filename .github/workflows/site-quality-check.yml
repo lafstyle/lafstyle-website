@@ -1,0 +1,434 @@
+name: LaFS Site Quality Check
+on:
+  push:
+    branches: [main, site-quality-20261228]
+    paths: ['index.html', 'services/**', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
+  pull_request:
+    branches: [main]
+    paths: ['index.html', 'services/**', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install headless browser for read-only verification
+        run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Test checked-out website with external traffic blocked
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright, expect
+          
+          BASE = 'https://lafstyle.jp'
+          DIR = Path('browser-evidence')
+          DIR.mkdir(exist_ok=True)
+          
+          from urllib.parse import unquote
+          ROOT=Path.cwd()
+          def route_request(route):
+              url=urlsplit(route.request.url)
+              if url.scheme!='https' or url.netloc!='lafstyle.jp' or route.request.method not in ('GET','HEAD'):
+                  route.abort();return
+              path=(ROOT/unquote(url.path).lstrip('/')).resolve()
+              if not path.is_relative_to(ROOT):route.abort();return
+              if path.is_dir():path=path/'index.html'
+              if path.is_file():route.fulfill(path=str(path))
+              else:route.fulfill(status=404,body='Not found')
+          
+          def visit(page, path):
+              response = page.goto(BASE + path, wait_until='domcontentloaded', timeout=30000)
+              assert response and response.ok, path
+              expect(page.locator('h1')).to_have_count(1)
+              page.evaluate('document.fonts.ready')
+              sizes = page.evaluate('({viewport:document.documentElement.clientWidth, scroll:document.documentElement.scrollWidth})')
+              assert sizes['scroll'] <= sizes['viewport'] + 1, (path, sizes)
+          
+          def output(page, key, value):
+              expect(page.locator('#sim-' + key)).to_have_text(value)
+          
+          def verify_click(page, locator, event):
+              expect(locator).to_have_count(1)
+              expect(locator).to_be_visible()
+              before = page.evaluate("(name) => (window.dataLayer || []).filter(x => x[0] === 'event' && x[1] === name).length", event)
+              page.evaluate("window.addEventListener('click', e => e.preventDefault(), {once:true})")
+              locator.click()
+              after = page.evaluate("(name) => (window.dataLayer || []).filter(x => x[0] === 'event' && x[1] === name).length", event)
+              assert after - before == 1, (event, before, after)
+          
+          def ctas(page):
+              verify_click(page, page.locator('a[href="https://lafstyle.jp/diagnosis/"]'), 'diagnosis_click')
+              verify_click(page, page.locator('.journal-cta a[href="https://lafstyle.jp/#contact"]'), 'consultation_click')
+          
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              for width in (390, 1280):
+                  context = browser.new_context(viewport={'width':width, 'height':900}, service_workers='block')
+                  context.route('**/*', route_request)
+                  page = context.new_page()
+                  errors = []
+                  page.on('pageerror', lambda error: errors.append(str(error)))
+          
+                  visit(page, '/')
+                  for anchor in ('services','works','insights','contact','diagnosis-intro','lafs-faq'):
+                      expect(page.locator('#'+anchor)).to_have_count(1)
+                  menu=page.locator('.site-menu')
+                  if menu.is_visible():
+                      menu.click()
+                      expect(menu).to_have_attribute('aria-expanded','true')
+                      page.keyboard.press('Escape')
+                      expect(menu).to_have_attribute('aria-expanded','false')
+                  expect(page.locator('.s76-trigger')).to_have_count(6)
+                  for i,btn in enumerate(page.locator('.s76-trigger').all()):
+                      if btn.get_attribute('aria-expanded')!='true':btn.click()
+                      expect(btn).to_have_attribute('aria-expanded','true')
+                      panel=page.locator('#'+btn.get_attribute('aria-controls'))
+                      expect(panel).not_to_have_attribute('inert','')
+                      if i<5:expect(panel.locator('a.lafs-service-detail')).to_have_count(1)
+                  for detail in page.locator('#lafs-faq details').all():
+                      detail.locator('summary').click()
+                      expect(detail.locator('p')).to_be_visible()
+                      detail.locator('summary').click()
+                      expect(detail.locator('p')).to_be_hidden()
+                  form=page.locator('form.c89-fields')
+                  expect(form.locator('input[name="name"]')).to_have_attribute('required','')
+                  expect(form.locator('input[type="email"]')).to_have_attribute('required','')
+                  expect(form.locator('textarea[name="message"]')).to_have_attribute('required','')
+                  assert not form.evaluate('f=>f.checkValidity()')
+                  expect(page.locator('.lafs-line-benefits a[data-lafs-line-action]')).to_have_count(2)
+                  expect(page.locator('a[href="./booking/"]')).not_to_have_count(0)
+                  page.locator('#contact').scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'home-contact-{width}.png'))
+                  assert not errors,errors
+                  print('PASS homepage navigation, six service panels, eight FAQ, form validation and consultation links',width,flush=True)
+
+                  visit(page, '/privacy/')
+                  expect(page.locator('h2')).to_have_count(8)
+                  visit(page, '/column/members/')
+                  expect(page.locator('a[href^="https://liff.line.me/"]')).not_to_have_count(0)
+
+                  visit(page, '/column/')
+                  cards = page.locator('.journal-grid article')
+                  total = cards.count()
+                  assert total >= 11
+                  expect(page.locator('.journal-grid article:visible')).to_have_count(9)
+                  page.get_by_role('button', name='次へ', exact=True).click()
+                  expect(page.locator('.journal-grid article:visible')).to_have_count(min(9, total-9))
+                  page.get_by_role('button', name='SNS', exact=True).click()
+                  visible = page.locator('.journal-grid article:visible')
+                  assert visible.count() > 0 and all(c.get_attribute('data-category') == 'SNS' for c in visible.all())
+                  page.get_by_role('button', name='すべてのカテゴリー', exact=True).click()
+                  search = page.get_by_role('searchbox')
+                  search.fill('no-match-lafs-qa-7193')
+                  expect(visible).to_have_count(0)
+                  search.fill('ホームページへのアクセスが増えても')
+                  expect(visible).to_have_count(1)
+                  visible.locator('h2 a').click()
+                  expect(page).to_have_url(BASE + '/column/journal-website-conversion/')
+                  print('PASS listing pagination, category, search and article navigation', width, flush=True)
+          
+                  visit(page, '/column/journal-ad-report/')
+                  boxes = page.locator('.checklist input')
+                  expect(boxes).to_have_count(7)
+                  boxes.nth(0).check(); boxes.nth(1).check()
+                  expect(page.locator('#count')).to_have_text('2 / 7')
+                  boxes.nth(0).uncheck()
+                  expect(page.locator('#count')).to_have_text('1 / 7')
+                  page.locator('#count').scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'ad-{width}.png'))
+                  ctas(page)
+                  print('PASS ad checklist and local CTA event counts', width, flush=True)
+          
+                  visit(page, '/column/journal-sns-outsourcing/')
+                  output(page, 'cpl', '20,000円'); output(page, 'orders', '2件')
+                  output(page, 'cpa', '100,000円'); output(page, 'net', '100,000円')
+                  page.locator('#sim-leads').fill('20')
+                  output(page, 'cpl', '10,000円'); output(page, 'orders', '4件')
+                  output(page, 'cpa', '50,000円'); output(page, 'net', '400,000円')
+                  page.locator('#sim-leads').fill('0')
+                  output(page, 'cpl', '算出不可'); output(page, 'net', '-200,000円')
+                  page.locator('#sim-rate').fill('101')
+                  output(page, 'cpl', '—')
+                  expect(page.locator('#sim-error')).not_to_be_empty()
+                  page.locator('#sim-rate').fill('20'); page.locator('#sim-leads').fill('20')
+                  page.locator('#sim-cost').scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'sns-{width}.png'))
+                  ctas(page)
+                  print('PASS SNS calculator normal, zero, invalid input and local CTA events', width, flush=True)
+          
+                  visit(page, '/column/journal-website-conversion/')
+                  output(page, 'before', '12件'); output(page, 'after', '18件'); output(page, 'delta', '+6件')
+                  page.locator('#sim-sessions').fill('2000')
+                  output(page, 'before', '24件'); output(page, 'after', '36件'); output(page, 'delta', '+12件')
+                  page.locator('#sim-target').fill('0')
+                  output(page, 'after', '0件'); output(page, 'delta', '-24件')
+                  page.locator('#sim-current').fill('')
+                  output(page, 'before', '—')
+                  page.locator('#sim-current').fill('1.2'); page.locator('#sim-target').fill('1.8')
+                  page.locator('#sim-sessions').scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'website-{width}.png'))
+                  ctas(page)
+                  page.locator('a[href="https://lafstyle.jp/diagnosis/"]').click()
+                  expect(page).to_have_url(BASE + '/diagnosis/')
+                  expect(page.locator('h1')).to_be_visible()
+                  assert not errors, errors
+                  print('PASS website calculator, local CTA events, diagnosis navigation, no page errors', width, flush=True)
+                  services = {
+                      'strategy': ('strategy', 'journal-c33e6f436907'),
+                      'sns': ('journal-sns-outsourcing', 'sns'),
+                      'advertising': ('journal-ad-report', 'line-af29c75a16edc7a890bd1818'),
+                      'recruitment': ('recruit', 'line-0c7df1def9323d0d146b51ac'),
+                      'web-line': ('journal-website-conversion', 'line-3a1640b658581888d2c5f090'),
+                  }
+                  for service, slugs in services.items():
+                      path = '/services/' + service + '/'
+                      visit(page, path)
+                      expect(page.locator('.faq details')).to_have_count(5)
+                      expect(page.locator('.steps > div')).to_have_count(3)
+                      for detail in page.locator('.faq details').all():
+                          expect(detail.locator('p')).to_be_hidden()
+                          detail.locator('summary').click()
+                          expect(detail.locator('p')).to_be_visible()
+                          assert detail.locator('p').inner_text().strip()
+                          detail.locator('summary').click()
+                          expect(detail.locator('p')).to_be_hidden()
+                      page.locator('.faq').scroll_into_view_if_needed()
+                      page.screenshot(path=str(DIR / f'faq-{service}-{width}.png'))
+                      section = page.locator('.service-journal')
+                      expect(section).to_have_count(1)
+                      expect(section.locator('.tile')).to_have_count(2)
+                      expect(section.locator('h2')).to_be_visible()
+                      columns = section.locator('.grid').evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                      assert columns == (1 if width < 761 else 2), (service, width, columns)
+                      for i, slug in enumerate(slugs):
+                          card = section.locator('.tile').nth(i)
+                          expect(card.locator('h3 a')).to_have_attribute('href', '../../column/' + slug + '/')
+                          expect(card.locator('.textlink')).to_have_attribute('href', '../../column/' + slug + '/')
+                          expect(card.locator('.number')).to_contain_text('LINE限定・一部公開' if slug.startswith('line-') else '通常公開')
+                          assert card.locator('.textlink').bounding_box()['height'] >= 44, (service, slug)
+                      section.scroll_into_view_if_needed()
+                      page.screenshot(path=str(DIR / f'service-{service}-{width}.png'))
+                      verify_click(page, page.locator('.diagnosis a[href="../../diagnosis/"]'), 'diagnosis_click')
+                      verify_click(page, page.locator('.diagnosis a[href="../../booking/"]'), 'booking_click')
+                      verify_click(page, page.locator('.hero a[href="../../#contact"]'), 'consultation_click')
+                      for i, slug in enumerate(slugs):
+                          visit(page, path)
+                          with page.expect_navigation(wait_until='domcontentloaded') as navigation:
+                              page.locator('.service-journal .tile').nth(i).locator('.textlink').click()
+                          assert navigation.value and navigation.value.ok, (service, slug)
+                          expect(page).to_have_url(BASE + '/column/' + slug + '/')
+                          expect(page.locator('h1')).to_be_visible()
+                      assert not errors, errors
+                      print('PASS service', service, width, 'layout, article links, labels and local CTA events', flush=True)
+                  visit(page, '/diagnosis/')
+                  expected_reading = (
+                      'strategy', 'journal-website-conversion', 'journal-sns-outsourcing',
+                      'journal-ad-report', 'recruit', 'line-3a1640b658581888d2c5f090'
+                  )
+                  from itertools import combinations
+                  for group in combinations(range(6), 3):
+                      actual = page.evaluate("""indices => {
+                          const el = document.createElement('div');
+                          el.innerHTML = resources(indices.map(i => ({i})));
+                          return Array.from(el.querySelectorAll('.tile a'), a => a.href);
+                      }""", list(group))
+                      assert actual == [BASE + '/column/' + expected_reading[i] + '/' for i in group], group
+                  page.get_by_role('button', name='計測なしで始める', exact=True).click()
+                  page.locator('#profile select[name="goal"]').select_option('3')
+                  page.locator('#profile button[type="submit"]').click()
+                  for j in range(24):
+                      expect(page.locator('.choice')).to_have_count(4)
+                      page.locator('.choice').nth(0 if 12 <= j < 16 else 2).click()
+                      page.locator('#next').click()
+                  expect(page.get_by_role('heading', name='マーケティング診断結果', exact=True)).to_be_visible()
+                  result_links = page.locator('section').filter(has=page.get_by_role('heading', name='課題に合わせた関連情報', exact=True)).locator('.tile a')
+                  expect(result_links).to_have_count(3)
+                  prior = page.evaluate('window.diagnosisPayload.prior')
+                  assert prior[0] == 3, prior
+                  assert result_links.evaluate_all('links => links.map(a => a.href)') == [BASE + '/column/' + expected_reading[i] + '/' for i in prior]
+                  expect(page.locator('#shareConsent')).not_to_be_checked()
+                  assert page.evaluate("!(window.dataLayer || []).some(x => x[0] === 'event' && ['diagnosis_start','diagnosis_complete'].includes(x[1]))")
+                  result_links.first.scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'diagnosis-recommendations-{width}.png'))
+                  assert not errors, errors
+                  print('PASS diagnosis recommendations', width, '20 combinations, real 24-question flow, no opt-in or submission', flush=True)
+                  # Intercept the approved booking endpoint locally. No request reaches Apps Script.
+                  from urllib.parse import parse_qs
+                  from json import loads
+                  target = 'https://script.google.com/macros/s/AKfycbwBOXK1EYgKOGsa_hG01Ayp_qOrXZlFuOL81eayL__vYDqRjjO4W9Z9V5lddZ5fU61dpQ/exec'
+                  captured = []
+                  def mock_booking(route):
+                      captured.append((route.request.method, route.request.url, route.request.post_data))
+                      route.fulfill(status=200, content_type='text/html; charset=utf-8',
+                                    body='<!doctype html><html><body><h1 id="mock-booking">Mock booking</h1></body></html>')
+                  context.route(lambda url: url.split('?', 1)[0] == target, mock_booking)
+                  def open_mock(method):
+                      before = len(captured)
+                      page.locator('#go').click()
+                      expect(page.locator('#mock-booking')).to_be_visible()
+                      assert len(captured) == before + 1, captured
+                      req_method, url, body = captured[-1]
+                      assert req_method == method and urlsplit(url).query == '', (req_method, url)
+                      return body
+                  # Use the genuine diagnosis result from the preceding test, without sharing.
+                  page.get_by_role('link', name='オンライン無料相談を予約する', exact=True).click()
+                  expect(page).to_have_url(BASE + '/booking/')
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  expect(page.locator('#analytics')).not_to_be_checked()
+                  assert open_mock('GET') is None
+                  # Repeat the real 24-question flow and enable only diagnosis sharing.
+                  visit(page, '/diagnosis/')
+                  page.get_by_role('button', name='計測なしで始める', exact=True).click()
+                  page.locator('#profile select[name="goal"]').select_option('3')
+                  page.locator('#profile button[type="submit"]').click()
+                  for j in range(24):
+                      page.locator('.choice').nth(0 if 12 <= j < 16 else 2).click()
+                      page.locator('#next').click()
+                  payload = page.evaluate('window.diagnosisPayload')
+                  page.locator('#shareConsent').check()
+                  page.get_by_role('link', name='オンライン無料相談を予約する', exact=True).click()
+                  expect(page).to_have_url(BASE + '/booking/?from=diagnosis')
+                  expect(page.locator('#diagnosisShared')).to_be_visible()
+                  expect(page.locator('#analytics')).not_to_be_checked()
+                  assert page.evaluate("sessionStorage.getItem('LaFS_diagnosis790')") is None
+                  page.screenshot(path=str(DIR / f'booking-consent-{width}.png'))
+                  fields = parse_qs(open_mock('POST'))
+                  assert set(fields) == {'action', 'snapshot'} and fields['action'] == ['diagnosis790'], fields
+                  snapshot = loads(fields['snapshot'][0])
+                  assert set(snapshot) == {'v','consent','i','s','b','g','u','a'}
+                  assert snapshot['v'] == 1 and snapshot['consent'] is True
+                  assert snapshot['g'] == payload['goal'] and snapshot['u'] == payload['use']
+                  assert snapshot['a'] == [a['value'] for a in payload['answers']]
+                  assert all(isinstance(snapshot[k], int) and snapshot[k] >= 0 for k in ('i','s','b'))
+                  # Expired, non-consented and explicitly removed snapshots must never be posted.
+                  def load_snapshot(value, age_ms=0):
+                      visit(page, '/booking/')
+                      page.evaluate("""([value, age]) => sessionStorage.setItem('LaFS_diagnosis790',
+                          JSON.stringify({at:Date.now()-age,snapshot:value}))""", [value, age_ms])
+                      visit(page, '/booking/?from=diagnosis')
+                      assert page.evaluate("sessionStorage.getItem('LaFS_diagnosis790')") is None
+                  load_snapshot(snapshot, 16 * 60 * 1000)
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  assert open_mock('GET') is None
+                  load_snapshot(dict(snapshot, consent=False))
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  assert open_mock('GET') is None
+                  load_snapshot(snapshot)
+                  expect(page.locator('#diagnosisShared')).to_be_visible()
+                  page.locator('#removeDiagnosis').click()
+                  expect(page).to_have_url(BASE + '/booking/')
+                  expect(page.locator('#diagnosisShared')).to_be_hidden()
+                  assert open_mock('GET') is None
+                  assert not errors, errors
+                  print('PASS booking consent handoff', width, 'no sharing, valid sharing, expired, no consent, removed; mocked backend only', flush=True)
+                  # Verify the five detailed case studies and the existing lead-generation links.
+                  visit(page, '/works/')
+                  expect(page.locator('.w78-item')).to_have_count(18)
+                  expect(page.locator('.case-jumps a')).to_have_count(5)
+                  expect(page.locator('.case-detail')).to_have_count(5)
+                  for category in ('SNS', '広告', '戦略', '採用', '制作', '研修'):
+                      tab = page.locator('.w78-tabs button').filter(has_text=category)
+                      expected = page.locator('.w78-item[data-cat="' + category + '"]').count()
+                      assert expected > 0, category
+                      tab.click()
+                      expect(tab).to_have_attribute('aria-pressed', 'true')
+                      expect(page.locator('.w78-item:visible')).to_have_count(expected)
+                      assert all(c.get_attribute('data-cat') == category for c in page.locator('.w78-item:visible').all())
+                  # Jumping to a case outside the active filter must reveal and expand it.
+                  page.locator('.case-jumps a[href="#case-1"]').click()
+                  expect(page.locator('.w78-tabs button[data-filter="すべて"]')).to_have_attribute('aria-pressed', 'true')
+                  expect(page.locator('.w78-item:visible')).to_have_count(18)
+                  cases = {
+                      1: ('施工事例の見せ方', ['1件', '5件']),
+                      10: ('LP・HP・公式LINE', ['700%', '1,800%']),
+                      11: ('Meta広告の運用と効果検証', ['300%', '600%']),
+                      12: ('ホワイトペーパー', ['100', '70']),
+                      13: ('職場の雰囲気や働き方', ['0件', '平均3件']),
+                  }
+                  for case_id, (description, metrics) in cases.items():
+                      case = page.locator('#case-' + str(case_id))
+                      page.locator('.case-jumps a[href="#case-' + str(case_id) + '"]').click()
+                      expect(case).to_be_visible()
+                      detail = case.locator('.case-detail')
+                      expect(detail.locator('.case-detail-body')).to_be_visible()
+                      expect(detail).to_contain_text(description)
+                      expect(detail.locator('.case-bar strong')).to_have_text(metrics)
+                      grid = detail.locator('.case-detail-grid')
+                      columns = grid.evaluate("el => getComputedStyle(el).gridTemplateColumns.split(' ').length")
+                      assert columns == (1 if width <= 650 else 2), (case_id, width, columns)
+                      for dest, event in (('diagnosis', 'diagnosis_click'), ('booking', 'booking_click')):
+                          link = detail.locator('.case-next a[href="../' + dest + '/"]')
+                          assert link.bounding_box()['height'] >= 44, (case_id, dest, width)
+                          verify_click(page, link, event)
+                      detail.locator('summary').click()
+                      expect(detail.locator('.case-detail-body')).to_be_hidden()
+                      page.locator('.case-jumps a[href="#case-' + str(case_id) + '"]').click()
+                      expect(detail.locator('.case-detail-body')).to_be_visible()
+                  # Open from a separate document so goto returns an HTTP response.
+                  page.goto('about:blank')
+                  visit(page, '/works/#case-10')
+                  detail = page.locator('#case-10 .case-detail')
+                  expect(detail.locator('.case-detail-body')).to_be_visible()
+                  detail.scroll_into_view_if_needed()
+                  page.screenshot(path=str(DIR / f'works-detail-{width}.png'))
+                  detail.locator('a[href="../diagnosis/"]').click()
+                  expect(page).to_have_url(BASE + '/diagnosis/')
+                  visit(page, '/works/#case-10')
+                  page.locator('#case-10 .case-detail a[href="../booking/"]').click()
+                  expect(page).to_have_url(BASE + '/booking/')
+                  assert not errors, errors
+                  print('PASS works case-study navigation', width, 'six filters, five descriptions and metrics, expand/collapse, deep links, local CTA events and navigation', flush=True)
+                  context.close()
+              browser.close()
+          PY
+      - name: Save screenshots
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: lafs-site-quality-evidence
+          path: browser-evidence/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  published:
+    if: github.ref == 'refs/heads/main'
+    needs: browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match deployed pages to the verified commit
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.request import urlopen,Request
+          from hashlib import sha256
+          import time
+          paths=['index.html','works/index.html','diagnosis/index.html','booking/index.html','privacy/index.html','column/index.html','column/members/index.html']+[f'services/{x}/index.html' for x in ('strategy','sns','advertising','recruitment','web-line')]
+          pending=set(paths)
+          for attempt in range(12):
+              for path in sorted(pending):
+                  try:
+                      url='https://lafstyle.jp/'+path.removesuffix('index.html')
+                      with urlopen(Request(url+'?site_qa='+str(int(time.time())),headers={'User-Agent':'LaFS read-only site verification','Cache-Control':'no-cache'}),timeout=8) as res:
+                          assert res.status==200 and res.geturl().startswith(url)
+                          data=res.read()
+                      if sha256(data).digest()==sha256(Path(path).read_bytes()).digest():
+                          pending.remove(path)
+                          print('LIVE MATCH',path,flush=True)
+                  except Exception as exc:
+                      print('Retry',path,type(exc).__name__,flush=True)
+              if not pending:break
+              if attempt<11:time.sleep(12)
+          assert not pending,('production mismatch',sorted(pending))
+          PY
