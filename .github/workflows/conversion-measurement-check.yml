@@ -1,0 +1,125 @@
+name: LaFS Conversion Measurement Check
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'column/members/**', 'column/line-*/index.html', '.github/workflows/conversion-measurement-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Validate conversion events without sending real messages or analytics
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit,unquote
+          from playwright.sync_api import sync_playwright,expect
+          import json
+          root=Path.cwd()
+          base='https://lafstyle.jp'
+          endpoint='https://formspree.io/f/mgaylzvg'
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width in (390,1280):
+                  ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block',reduced_motion='reduce')
+                  captured=[]
+                  responses=[(503,{'ok':False}),(200,{'ok':False}),(200,{'ok':True})]
+                  def route(r):
+                      u=urlsplit(r.request.url)
+                      if r.request.url==endpoint and r.request.method=='POST':
+                          captured.append(r.request.post_data or '')
+                          if not responses:
+                              r.fulfill(status=500,json={'ok':False});return
+                          status,body=responses.pop(0)
+                          r.fulfill(status=status,json=body,headers={'Access-Control-Allow-Origin':base})
+                          return
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):
+                          r.abort();return
+                      path=(root/unquote(u.path).lstrip('/')).resolve()
+                      if not path.is_relative_to(root):r.abort();return
+                      if path.is_dir():path=path/'index.html'
+                      if path.is_file():r.fulfill(path=str(path))
+                      else:r.fulfill(status=404,body='Not found')
+                  ctx.route('**/*',route)
+                  page=ctx.new_page()
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  def events(name):
+                      return page.evaluate("(n)=>(window.dataLayer||[]).filter(x=>x[0]==='event'&&x[1]===n).map(x=>x[2]||{})",name)
+                  def click_no_navigation(loc):
+                      page.evaluate("window.addEventListener('click',e=>e.preventDefault(),{once:true})")
+                      loc.click()
+                  page.goto(base+'/',wait_until='domcontentloaded')
+                  for action in ('profile','chat'):
+                      n=len(events('line_consultation_click'))
+                      click_no_navigation(page.locator('.lafs-line-benefits [data-lafs-line-action="'+action+'"]'))
+                      es=events('line_consultation_click')
+                      assert len(es)==n+1
+                      assert es[-1]=={'placement':'home_contact','line_action':action,'page_location':base+'/','page_referrer':''}
+                  f=page.locator('form.c89-fields')
+                  submit=f.locator('button[type=submit]')
+                  expect(submit).to_be_enabled()
+                  f.locator('input[name=name]').fill('QA only')
+                  f.locator('input[name=email]').fill('qa@example.invalid')
+                  f.locator('textarea[name=message]').fill('Synthetic browser test; no delivery')
+                  f.locator('select[name=service]').select_option(index=1)
+                  assert not f.evaluate('f=>f.checkValidity()')
+                  submit.click()
+                  assert not captured and not events('generate_lead')
+                  f.locator('input[name=consent]').check()
+                  assert f.evaluate('f=>f.checkValidity()')
+                  for failure in (1,2):
+                      submit.click()
+                      expect(f.locator('[role=status]')).to_contain_text('送信できませんでした')
+                      expect(submit).to_be_enabled()
+                      assert len(captured)==failure and not events('generate_lead')
+                      expect(page.locator('#c89-success')).to_be_hidden()
+                  submit.click()
+                  expect(page.locator('#c89-success')).to_be_visible()
+                  expect(f).to_be_hidden()
+                  assert len(captured)==3 and len(responses)==0
+                  assert events('generate_lead')==[{'lead_source':'website_contact','method':'lafs_contact'}]
+                  f.evaluate("f=>f.dispatchEvent(new Event('submit',{cancelable:true,bubbles:true}))")
+                  assert len(captured)==3 and len(events('generate_lead'))==1
+                  print('PASS contact form invalid consent, HTTP failure, application failure, success, duplicate protection and event payload',width,flush=True)
+                  page.goto(base+'/column/members/',wait_until='domcontentloaded')
+                  assert len(events('line_journal_library_view'))==1
+                  for action in ('profile','chat'):
+                      n=len(events('line_consultation_click'))
+                      click_no_navigation(page.locator('.lafs-line-benefits [data-lafs-line-action="'+action+'"]'))
+                      es=events('line_consultation_click')
+                      assert len(es)==n+1
+                      assert es[-1]=={'placement':'member_library','line_action':action,'page_location':base+'/column/members/','page_referrer':''}
+                  links=page.locator('a[href^="https://liff.line.me/2013387550-zi4LUFSL/article/"]')
+                  assert links.count()>=3
+                  slugs=[]
+                  for link in links.all():
+                      slug=urlsplit(link.get_attribute('href')).path.split('/')[-1]
+                      if slug in slugs:continue
+                      slugs.append(slug)
+                      n=len(events('line_journal_click'))
+                      click_no_navigation(link)
+                      es=events('line_journal_click')
+                      assert len(es)==n+1 and es[-1]['article_id']==slug and es[-1]['placement']=='member_library'
+                  for slug in slugs:
+                      page.goto(base+'/column/'+slug+'/',wait_until='domcontentloaded')
+                      es=events('line_journal_excerpt_view')
+                      assert len(es)==1 and es[0]['article_id']==slug
+                      link=page.locator('a[href="https://liff.line.me/2013387550-zi4LUFSL/article/'+slug+'"]').first
+                      click_no_navigation(link)
+                      es=events('line_journal_click')
+                      assert len(es)==1 and es[0]['article_id']==slug and es[0]['placement']=='public_excerpt'
+                  assert not errors,errors
+                  print('PASS LINE library, profile/chat placement, all public excerpts and article-specific click events',width,len(slugs),flush=True)
+                  ctx.close()
+              browser.close()
+          PY
