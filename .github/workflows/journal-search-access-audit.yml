@@ -1,0 +1,38 @@
+name: Search Console read-only access audit
+on:
+  push:
+    branches: [editorial-jtbd-review]
+    paths: ['.github/workflows/journal-search-access-audit.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  access:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Check read-only Search Console access without exposing data')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Check optional credential and read-only retrieval
+        env:
+          GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+        run: |
+          target="$RUNNER_TEMP/search-access-audit.json"
+          if [ -z "$GSC_SERVICE_ACCOUNT_JSON" ]; then
+            echo "AUDIT_GSC_CREDENTIAL=missing"
+            exit 0
+          fi
+          echo "AUDIT_GSC_CREDENTIAL=present"
+          python3 -m pip install --quiet google-auth requests
+          python3 scripts/fetch_journal_search_context.py "$target"
+          if [ -f "$target" ]; then
+            echo "AUDIT_GSC_READ_ONLY_RETRIEVAL=passed"
+          else
+            echo "AUDIT_GSC_READ_ONLY_RETRIEVAL=failed"
+            exit 1
+          fi
+      - name: Remove snapshot
+        if: always()
+        run: rm -f "$RUNNER_TEMP/search-access-audit.json"
