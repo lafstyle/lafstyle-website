@@ -100,3 +100,26 @@ def compact_review_prompt(proposal,sources,existing):
         "文脈が不十分、引用が不一致、または資料と主題が不一致の場合はdemand_supported=falseとする。"
         "抜粋が資料全体を代表すると仮定しない。"
     )
+
+def checkpoint_fingerprint(sources, existing, history, scope):
+    """Bind saved proposals to the exact source, history and editorial scope."""
+    import hashlib
+    import json
+    payload={"version":1,"sources":sources,"existing":existing,"history":history,"scope":scope}
+    return hashlib.sha256(json.dumps(payload,ensure_ascii=False,sort_keys=True,separators=(",",":")).encode("utf-8")).hexdigest()
+
+def make_proposal_checkpoint(raw_proposal, fingerprint):
+    return {"version":1,"fingerprint":fingerprint,"raw_proposal":raw_proposal,"stage":"proposal"}
+
+def load_proposal_checkpoint(checkpoint, fingerprint, sources):
+    """A checkpoint is never an editorial approval; it must be reviewed again."""
+    if not isinstance(checkpoint,dict) or checkpoint.get("version")!=1 or checkpoint.get("stage")!="proposal" or checkpoint.get("fingerprint")!=fingerprint:
+        raise ValueError("stale or invalid editorial checkpoint")
+    raw=checkpoint.get("raw_proposal")
+    if not isinstance(raw,dict) or not isinstance(raw.get("candidates"),list) or len(raw["candidates"])!=3:
+        raise ValueError("invalid checkpoint candidates")
+    valid_ids={s["source_id"] for s in sources}
+    for c in raw["candidates"]:
+        if not isinstance(c,dict) or not isinstance(c.get("demand_source_id"),str) or c["demand_source_id"] not in valid_ids:
+            raise ValueError("invalid checkpoint source ID")
+    return raw
