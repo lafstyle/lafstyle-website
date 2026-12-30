@@ -12,11 +12,11 @@ class IsolatedEditorialTest(unittest.TestCase):
         h.calls=0
     def test_request_ceiling(self):
         with patch.object(h,"original_open",return_value=object()) as request:
-            for _ in range(7):
+            for _ in range(h.LIMIT):
                 h.bounded_open("https://generativelanguage.googleapis.com/v1beta/models/test")
             with self.assertRaisesRegex(RuntimeError,"ceiling"):
                 h.bounded_open("https://generativelanguage.googleapis.com/v1beta/models/test")
-            self.assertEqual(request.call_count,7)
+            self.assertEqual(request.call_count,h.LIMIT)
     def test_single_attempt(self):
         with patch.object(h,"original_open",side_effect=TimeoutError) as request:
             with self.assertRaises(TimeoutError):
