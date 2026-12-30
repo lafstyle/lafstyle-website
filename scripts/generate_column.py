@@ -501,12 +501,23 @@ if not statistics_test:
     # Theme selection does not require article-writing instructions or repeated
     # site navigation. Preserve full source text and all historical titles.
     from journal_editorial_context import compact_history, proposal_schema, verdict_schema, numbered_sources, numbered_theme_prompt, resolve_source_ids, compact_review_prompt
+    from journal_editorial_context import checkpoint_fingerprint, make_proposal_checkpoint, load_proposal_checkpoint
     theme_history = compact_history(existing)
     numbered = numbered_sources(articles)
-    print("EDITORIAL_STAGE proposal", flush=True)
-    raw_proposal = generate(numbered_theme_prompt(numbered, theme_history, ledger["generated"],
-        scope=kind + (": " + topic if kind == "stock" else "")),
-        schema=proposal_schema([x["source_id"] for x in numbered]), max_output_tokens=4096)
+    editorial_scope = kind + (": " + topic if kind == "stock" else "")
+    fingerprint = checkpoint_fingerprint(numbered, existing, ledger["generated"], editorial_scope)
+    resume_path = os.getenv("JOURNAL_RESUME_PROPOSAL")
+    if resume_path:
+        if not (os.getenv("LAFS_ISOLATED_EDITORIAL_TEST") == "1" and os.getenv("GITHUB_REF") == "refs/heads/editorial-jtbd-review"):
+            raise SystemExit("Editorial resume requires isolated runtime")
+        raw_proposal = load_proposal_checkpoint(json.loads(Path(resume_path).read_text(encoding="utf-8")), fingerprint, numbered)
+        print("EDITORIAL_STAGE proposal_resumed", flush=True)
+    else:
+        print("EDITORIAL_STAGE proposal", flush=True)
+        raw_proposal = generate(numbered_theme_prompt(numbered, theme_history, ledger["generated"],
+            scope=editorial_scope),
+            schema=proposal_schema([x["source_id"] for x in numbered]), max_output_tokens=4096)
+    save_json("editorial-proposal-checkpoint.json", make_proposal_checkpoint(raw_proposal, fingerprint))
     proposal = resolve_source_ids(raw_proposal, numbered)
     research["editorial_proposal_raw"] = raw_proposal
     research["editorial_proposal"] = proposal
