@@ -10,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run approved one-time bounded editorial generation test 2026-12-30'
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run remaining approved five-request editorial recovery test 2026-12-30'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
