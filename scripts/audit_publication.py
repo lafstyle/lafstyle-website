@@ -1,5 +1,6 @@
 """Independent advisory gate. Never publishes or overrides human review."""
 from journal_http import fetch_json, request_with_retry, RequestFailure
+from journal_topic_policy import eligible_business_news, SOURCE_SCOPE_ISSUE
 import argparse, json, os, re, urllib.request
 from pathlib import Path
 from datetime import date, timedelta, datetime
@@ -19,6 +20,7 @@ def audit(a,r,research, today=None):
     if not sources or any(s not in records for s in sources): issues.append('Missing or unverified source evidence')
     if r.get('article_type')=='flow':
         sel=r.get('selected_announcement') or {}; src=records.get(sel.get('url'),{})
+        if not eligible_business_news(src): issues.append(SOURCE_SCOPE_ISSUE)
         try:
             d=date.fromisoformat(sel['date_iso']); assert today-timedelta(days=30)<=d<=today and src.get('date_iso')==sel['date_iso'] and sel['url'] in sources
         except (ValueError,KeyError,AssertionError): issues.append('Missing, stale or mismatched announcement')
@@ -152,6 +154,7 @@ def _independent_review_once(a,evidence, clarification=""):
     prompt += "\nCheck repeated caveats and unsupported superlatives. Fractional expected counts must be explicitly labeled as expectations, not observed counts. Official LaFS credentials: 110+ clients supported, 120+ SNS accounts operated; avoid promotional claims in body. Treat material violations as blocking issues."
     prompt += "\nLanguage eligibility is not geographic eligibility. English-language property does not establish a country restriction. Never require a statement that Japan is unavailable without explicit geographic evidence. Conditional examples for confirmed eligible environments are acceptable; require a clear scope before the examples and a standard-feature alternative for unconfirmed environments. Identify actual unconditional instructions rather than rejecting all examples. Beta availability is distinct from phased rollout. Reject unsupported claims regardless of caveats."
     prompt += "\nAudit takeaways, visuals (including titles and steps), and chart labels/title as well as body and description. Hypothetical examples without a predictive model must not be called forecasts or expected values. Unconditional activation instructions in takeaways or diagrams are blocking if eligibility is unconfirmed."
+    prompt += "\nLaFS is a business-facing marketing consultancy. Consumer lifestyle, personal finance, exercise, hobby or language-learning topics with only incidental business references are outside scope; mark practical_accuracy fail. A high prose score does not compensate for an irrelevant topic."
     prompt += clarification
     payload={'contents':[{'parts':[{'text':prompt}]}],'generationConfig':{'temperature':0,'responseMimeType':'application/json','maxOutputTokens':4096}}
     req=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent',data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','x-goog-api-key':os.environ['GEMINI_API_KEY']})

@@ -1,4 +1,5 @@
 from journal_http import fetch_json, request_with_retry, RequestFailure
+from journal_topic_policy import eligible_business_news
 import os
 import json
 import re
@@ -298,6 +299,8 @@ rules = """
 
 記事制作ルール：
 ・業種や業界を限定しない
+・記事の対象は企業の経営・集客・広告・SNS・採用・Web改善・分析等の実務。個人の家計、運動、趣味、語学学習、旅行など一般消費者向けの記事は不可。AI関連でも企業の意思決定や業務改善への直接的な関係が必要。
+・公式資料の提供地域、言語、対象アカウント、ベータ・段階展開、連携要件を個別に確認し、実務手順・要点・図解にも同じ条件を反映する。資料が明示していない自動登録・自動実行などの操作を創作しない。
 ・公開済みと生成履歴の両方を参照し、タイトルが異なっても主題・読者の課題・検索意図が同じ記事を避ける。stockは直近のflow記事の言い換えにしない。
 ・本文2500〜3000文字を目標とする
 ・本文の合格範囲はストック型2000〜3500文字、フロー型1800〜3500文字。空白を除いた本文2500〜3000文字を目標にする。水増しは禁止。
@@ -341,10 +344,12 @@ sources: 使用した出典URLの配列
 # Rotate by ISO week and weekday: six stock and four flow slots per ten.
 # Manual previews use the same slot for the same date.
 if kind == "flow":
-    articles[:] = unused_news([a for a in articles if len(a.get("primary_text", "")) >= 400], ledger)
+    eligible = [a for a in articles if len(a.get("primary_text", "")) >= 400 and eligible_business_news(a)]
+    research["editorial_scope"] = {"eligible": len(eligible), "excluded": len(articles)-len(eligible)}
+    articles[:] = unused_news(eligible, ledger)
     save_json("research.json", research)
 if kind == "flow" and not articles:
-    raise SystemExit("No recent official sources for flow article")
+    raise SystemExit("No recent business-relevant official sources for flow article; preview blocked")
 primary = None
 if kind == "flow":
     # Prefer marketing-specific official feeds, then rotate among recent candidates.
@@ -793,6 +798,7 @@ for attempt in range(4):
         ・資料にない事実を確認済みと判定しない
         ・既存記事一覧のタイトルと概要を比較し、主題と検索意図が実質同じなら重大な問題とする。単なる共通用語は重複としない。
         ・flowでは最新発表が主題でない記事、発表内容と実務への影響が具体的でない記事を重大な問題とする
+        ・経営者や企業のマーケティング担当者に直接役立たない一般消費者向け記事は重大な問題とし、他の評価点が高くても合格させない。提供地域・対象・条件の欠落と資料にない自動実行手順も重大な問題とする。
         ・重大な問題と任意の改善提案を区別する
         ・根拠のない因果関係、最上級表現、成果保証、過剰な自社PRは重大な問題とする
         ・数値や調査結果の出典、対象年、対象集団を確認する。確認できない実測値は重大な問題とする

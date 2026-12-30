@@ -1,0 +1,27 @@
+name: Journal Editorial Scope Regression
+on:
+  push:
+    branches:
+      - main
+      - fix/journal-editorial-scope-20261230
+    paths:
+      - 'scripts/journal_topic_policy.py'
+      - 'scripts/test_journal_topic_policy.py'
+      - 'scripts/generate_column.py'
+      - 'scripts/audit_publication.py'
+      - 'scripts/repair_publication.py'
+      - '.github/workflows/journal-editorial-scope-test.yml'
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Compile and test without APIs or publication
+        run: |
+          python3 -m py_compile scripts/journal_topic_policy.py scripts/generate_column.py scripts/audit_publication.py scripts/repair_publication.py
+          python3 -m unittest discover -s scripts -p 'test_journal_topic_policy.py' -v

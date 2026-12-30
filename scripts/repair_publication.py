@@ -3,6 +3,7 @@ from journal_http import fetch_json, request_with_retry, RequestFailure
 import argparse, copy, json, os, re, urllib.request
 from pathlib import Path
 from audit_publication import audit, independent_review, CHECKS, refresh_sources, article_digest, extract_rollout_facts
+from journal_topic_policy import SOURCE_SCOPE_ISSUE
 import subprocess, shutil
 from datetime import datetime
 from zoneinfo import ZoneInfo
@@ -179,7 +180,7 @@ def run(article, report, research, today=None, patcher=request_patch, reviewer=i
             result.setdefault('visual_warnings', []).append('Unverified chart omitted before full review')
         issues,evidence=audit(current,report,research,today)
         issues=detailed_issues(current,issues)
-        if any(x in issues for x in ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')):
+        if any(x in issues for x in ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement',SOURCE_SCOPE_ISSUE)):
             result["blocking_issues"]=issues
             save()
             break
@@ -193,7 +194,7 @@ def run(article, report, research, today=None, patcher=request_patch, reviewer=i
         if report.get('article_type')=='flow' and re.search(r'米国|海外|カナダ|オーストラリア|英国|欧州',current['body']) and not re.search(r'日本(?:国内|市場|で|に).{0,90}(?:提供|利用|展開|対象)',current['body']):
             issues.append('Explicit Japan availability sentence required in body; use source-supported status or explicitly unconfirmed.')
         entry={'attempt':attempt,'issues':issues}; result['attempts'].append(entry)
-        hard = ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')
+        hard = ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement',SOURCE_SCOPE_ISSUE)
         if any(x in issues for x in hard): break
         evidence=evidence+[{'review_date':today.isoformat()}]
         ai=reviewer(current,evidence); entry['independent_review']=ai
@@ -209,7 +210,7 @@ def run(article, report, research, today=None, patcher=request_patch, reviewer=i
             issues=list(dict.fromkeys(issues+ai['issues']))
         entry['combined_issues']=issues
         if attempt==MAX_REPAIRS: break
-        if any(x in issues for x in ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement')):
+        if any(x in issues for x in ('Not a passing production article','Quality gate failed','Article metadata mismatch','Missing or unverified source evidence','Missing, stale or mismatched announcement',SOURCE_SCOPE_ISSUE)):
             result["blocking_issues"]=issues
             save()
             break
