@@ -39,6 +39,7 @@ jobs:
           name: isolated-editorial-test
           path: |
             research.json
+            editorial-proposal-checkpoint.json
             article.json
             quality-report.json
             review-history.json
