@@ -5,7 +5,7 @@ from pathlib import Path
 from threading import Thread
 from urllib.parse import urlsplit
 import json
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import sync_playwright, TimeoutError as PlaywrightTimeout
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "editorial-browser-review"
@@ -47,11 +47,19 @@ try:
                 url=base+"/column/"+slug+"/"
                 page.goto(url,wait_until="load")
                 page.evaluate("document.fonts.ready")
-                # Load all visible lazy images before measuring and capturing.
+                # A lazy image can start its request one rendering frame after
+                # scrolling. Wait for observable load/decode completion, not
+                # merely the first decode() promise (which may reject early).
                 for image in page.locator("main img").all():
                     if image.is_visible():
                         image.scroll_into_view_if_needed()
-                        image.evaluate("img => img.decode().catch(() => {})")
+                        try:
+                            page.wait_for_function(
+                                "(img) => img.complete && img.naturalWidth > 0",
+                                arg=image.element_handle(), timeout=10000)
+                            image.evaluate("img => img.decode()")
+                        except PlaywrightTimeout:
+                            pass  # The brokenImages assertion below must fail.
                 page.evaluate("window.scrollTo(0,0)")
                 key=slug+"/"+label
                 measurements=page.evaluate("""() => ({
