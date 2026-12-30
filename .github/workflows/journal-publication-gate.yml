@@ -39,11 +39,28 @@ jobs:
           python3 -m pip install Pillow markdown bleach beautifulsoup4
       - name: Restore history (read only)
         run: python3 scripts/journal_history.py restore
+      - name: Fetch optional Search Console context
+        env:
+          GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+        run: |
+          target="$RUNNER_TEMP/journal-search-context.json"
+          rm -f "$target"
+          if [ -z "$GSC_SERVICE_ACCOUNT_JSON" ]; then
+            echo "Search context unavailable: read-only credential not configured"
+          elif python3 -m pip install --quiet google-auth requests; then
+            python3 scripts/fetch_journal_search_context.py "$target"
+          else
+            echo "Search context unavailable: dependencies unavailable"
+          fi
+          echo "JOURNAL_SEARCH_CONTEXT=$target" >> "$GITHUB_ENV"
       - name: Generate article
         env:
           JOURNAL_TYPE: ${{ inputs.article_type }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/generate_column.py
+      - name: Remove temporary search snapshot
+        if: always()
+        run: rm -f "$RUNNER_TEMP/journal-search-context.json"
       - name: Collect original review
         run: |
           mkdir review
