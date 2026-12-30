@@ -1,0 +1,33 @@
+name: Editorial revision browser review
+on:
+  push:
+    branches: [editorial-jtbd-review]
+    paths:
+      - 'column/journal-901ba235f855/index.html'
+      - 'column/journal-c33e6f436907/index.html'
+      - '.github/workflows/editorial-browser-review.yml'
+      - 'scripts/check_editorial_browser.py'
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Chromium test dependencies
+        run: |
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+          sudo apt-get install -y fonts-noto-cjk
+      - name: Check real pages at desktop and mobile sizes
+        run: python3 scripts/check_editorial_browser.py
+      - name: Upload review screenshots and report
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: editorial-browser-review
+          path: editorial-browser-review/
+          retention-days: 14
