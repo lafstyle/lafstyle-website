@@ -14,3 +14,4 @@ jobs:
       - run: python3 -m compileall -q scripts
       - run: python3 -m unittest discover -s scripts -p 'test_journal_editorial_gate.py' -v
       - run: python3 -m unittest discover -s scripts -p 'test_isolated_editorial_test.py' -v
+      - run: python3 -m unittest discover -s scripts -p 'test_journal_editorial_context.py' -v
