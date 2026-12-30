@@ -55,3 +55,48 @@ def resolve_source_ids(proposal,sources):
         # Never trust any URL supplied by the model or infer a missing ID.
         candidate["demand_url"]=lookup.get(source_id,"") if isinstance(source_id,str) else ""
     return result
+
+def review_evidence(proposal, sources, radius=1800):
+    """Provide contiguous source excerpts, retaining complete sources for the final gate.
+
+    A missing or short quotation receives no excerpt. Multiple matches are
+    represented separately so disconnected passages never appear contiguous.
+    """
+    from journal_editorial_gate import norm
+    evidence=[]
+    for index,c in enumerate(proposal.get("candidates",[]),1):
+        url=c.get("demand_url","") if isinstance(c,dict) else ""
+        quote=c.get("demand_quote","") if isinstance(c,dict) else ""
+        row={"candidate_index":index,"url":url,"quote_verified":False,"excerpts":[]}
+        source=next((s for s in sources if s["url"]==url),None)
+        if source and isinstance(quote,str):
+            original=norm(source["primary_text"])
+            needle=norm(quote)
+            row.update(title=source.get("title",""),source=source.get("source",""),date=source.get("date_iso",""),full_text_characters=len(original))
+            if len(needle)>=40:
+                pos=original.find(needle)
+                while pos!=-1:
+                    start=max(0,pos-radius)
+                    end=min(len(original),pos+len(needle)+radius)
+                    row["excerpts"].append({"start":start,"end":end,"text":original[start:end],"partial":start>0 or end<len(original)})
+                    if len(row["excerpts"])>=3:
+                        row["additional_matches_omitted"]=original.find(needle,pos+len(needle))!=-1
+                        break
+                    pos=original.find(needle,pos+len(needle))
+                row["quote_verified"]=bool(row["excerpts"])
+        evidence.append(row)
+    return evidence
+
+def compact_review_prompt(proposal,sources,existing):
+    from journal_editorial_gate import review_prompt
+    import copy
+    # Independent scoring must not see the proposal's self-assigned score.
+    blind=copy.deepcopy(proposal)
+    for c in blind.get("candidates",[]):
+        if isinstance(c,dict): c.pop("scores",None)
+    return review_prompt(blind,review_evidence(proposal,sources),existing)+(
+        "\n資料は候補ごとの引用前後の連続した抜粋。抜粋の位置と全長を明記している。"
+        "quote_verifiedは逐語照合のみであり、需要の証明ではない。"
+        "文脈が不十分、引用が不一致、または資料と主題が不一致の場合はdemand_supported=falseとする。"
+        "抜粋が資料全体を代表すると仮定しない。"
+    )
