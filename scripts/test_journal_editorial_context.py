@@ -53,4 +53,41 @@ class EditorialContextTest(unittest.TestCase):
         from journal_editorial_context import numbered_sources
         with self.assertRaises(ValueError): numbered_sources([{"url":"a"},{"url":"a"}])
 
+
+    def test_review_excerpt_preserves_context(self):
+        from journal_editorial_context import review_evidence
+        quote="A substantive source quotation with more than forty characters."
+        full="x"*5000+" BEFORE "+quote+" AFTER "+"y"*5000
+        p={"candidates":[{"demand_url":"a","demand_quote":quote}]}
+        row=review_evidence(p,[{"url":"a","primary_text":full}],radius=100)[0]
+        self.assertTrue(row["quote_verified"])
+        excerpt=row["excerpts"][0]
+        self.assertIn(" BEFORE "+quote+" AFTER ",excerpt["text"])
+        self.assertEqual(excerpt["text"],full[excerpt["start"]:excerpt["end"]])
+        self.assertTrue(excerpt["partial"])
+        self.assertLess(len(excerpt["text"]),300)
+    def test_review_rejects_wrong_url_short_and_missing_quote(self):
+        from journal_editorial_context import review_evidence
+        quote="A substantive source quotation with more than forty characters."
+        p={"candidates":[{"demand_url":"b","demand_quote":quote},{"demand_url":"a","demand_quote":"short"},{"demand_url":"a","demand_quote":"invented "*20}]}
+        rows=review_evidence(p,[{"url":"a","primary_text":quote+" short"}])
+        self.assertTrue(all(not r["quote_verified"] and not r["excerpts"] for r in rows))
+    def test_multiple_matches_are_separate(self):
+        from journal_editorial_context import review_evidence
+        quote="A substantive source quotation with more than forty characters."
+        full=("before "+quote+" after "+"x"*300)*4
+        row=review_evidence({"candidates":[{"demand_url":"a","demand_quote":quote}]},[{"url":"a","primary_text":full}],radius=10)[0]
+        self.assertEqual(len(row["excerpts"]),3)
+        self.assertTrue(row["additional_matches_omitted"])
+        for ex in row["excerpts"]: self.assertIn(quote,ex["text"])
+    def test_blind_review_does_not_mutate_proposal(self):
+        from journal_editorial_context import compact_review_prompt
+        from test_journal_editorial_gate import fixture,SOURCES
+        p,r=fixture()
+        prompt=compact_review_prompt(p,SOURCES,[])
+        self.assertNotIn('"scores":',prompt)
+        self.assertIn("scores",p["candidates"][0])
+        self.assertIn("quote_verified",prompt)
+        self.assertIn(SOURCES[0]["primary_text"],prompt)
+
 if __name__=="__main__": unittest.main()
