@@ -1,6 +1,8 @@
 name: Isolated editorial generation test
 on:
-  workflow_dispatch:
+  push:
+    branches: [editorial-jtbd-review]
+    paths: ['.github/workflows/editorial-generation-test.yml']
 permissions:
   contents: read
 concurrency:
@@ -8,7 +10,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review'
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run approved one-time bounded editorial generation test 2026-12-30'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
