@@ -1,0 +1,58 @@
+name: Isolated editorial generation test
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: isolated-editorial-generation-test
+  cancel-in-progress: false
+jobs:
+  generate:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 24
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Restore production history locally without writing
+        run: |
+          git fetch --no-tags origin refs/heads/journal-history
+          git show FETCH_HEAD:journal-history.json > journal-history.json
+          python3 -c 'import json; x=json.load(open("journal-history.json")); assert isinstance(x["generated"],list) and isinstance(x["published"],list) and x["generated"]'
+      - name: Install research dependencies
+        run: python3 -m pip install beautifulsoup4
+      - name: Generate one bounded editorial test draft
+        env:
+          LAFS_ISOLATED_EDITORIAL_TEST: '1'
+          JOURNAL_TYPE: stock
+          JOURNAL_TOPIC: Customer research
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: python3 scripts/run_isolated_editorial_test.py
+      - name: Save generation test evidence
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: isolated-editorial-test
+          path: |
+            research.json
+            article.json
+            quality-report.json
+            review-history.json
+            column-draft.md
+            editorial-test-budget.json
+          retention-days: 14
+      - name: Render preview only when existing quality checks pass
+        if: success()
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m pip install Pillow markdown bleach beautifulsoup4
+          python3 scripts/render_column.py --no-external-photos
+      - name: Store preview without deployment
+        if: success()
+        uses: actions/upload-artifact@v5
+        with:
+          name: isolated-editorial-preview
+          path: journal-preview/
+          retention-days: 14
