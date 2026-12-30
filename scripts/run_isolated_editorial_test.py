@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 import journal_http
 
-LIMIT = 7
+LIMIT = 5
 calls = 0
 original_open = urllib.request.urlopen
 
