@@ -57,17 +57,28 @@ def fetch_snapshot(session,today):
 def main(output):
     target=Path(output)
     target.unlink(missing_ok=True)
-    raw=os.getenv("GSC_SERVICE_ACCOUNT_JSON")
-    if not raw:
+    oauth_raw=os.getenv("GSC_OAUTH_CREDENTIALS_JSON")
+    service_raw=os.getenv("GSC_SERVICE_ACCOUNT_JSON")
+    if not oauth_raw and not service_raw:
         print("Search context unavailable: read-only credential not configured",flush=True)
         return
     try:
-        from google.oauth2.service_account import Credentials
         from google.auth.transport.requests import AuthorizedSession
-        info=json.loads(raw)
-        if info.get("type")!="service_account" or info.get("token_uri")!="https://oauth2.googleapis.com/token":
-            raise ValueError("unexpected credential type or endpoint")
-        credentials=Credentials.from_service_account_info(info,scopes=[SCOPE])
+        if oauth_raw:
+            from google.oauth2.credentials import Credentials
+            info=json.loads(oauth_raw)
+            if (info.get("type")!="authorized_user" or
+                info.get("token_uri")!="https://oauth2.googleapis.com/token" or
+                info.get("scopes")!=[SCOPE] or
+                not all(isinstance(info.get(k),str) and info[k] for k in ("client_id","client_secret","refresh_token"))):
+                raise ValueError("invalid read-only OAuth credential")
+            credentials=Credentials.from_authorized_user_info(info,scopes=[SCOPE])
+        else:
+            from google.oauth2.service_account import Credentials
+            info=json.loads(service_raw)
+            if info.get("type")!="service_account" or info.get("token_uri")!="https://oauth2.googleapis.com/token":
+                raise ValueError("unexpected credential type or endpoint")
+            credentials=Credentials.from_service_account_info(info,scopes=[SCOPE])
         today=datetime.now(timezone(timedelta(hours=9))).date()
         with AuthorizedSession(credentials) as session:
             snapshot=fetch_snapshot(session,today)
