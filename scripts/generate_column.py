@@ -500,7 +500,7 @@ if not statistics_test:
     from journal_editorial_gate import select_theme, theme_prompt, review_prompt, angle_balance
     # Theme selection does not require article-writing instructions or repeated
     # site navigation. Preserve full source text and all historical titles.
-    from journal_editorial_context import compact_history, proposal_schema, verdict_schema, numbered_sources, numbered_theme_prompt, resolve_source_ids
+    from journal_editorial_context import compact_history, proposal_schema, verdict_schema, numbered_sources, numbered_theme_prompt, resolve_source_ids, compact_review_prompt
     theme_history = compact_history(existing)
     numbered = numbered_sources(articles)
     print("EDITORIAL_STAGE proposal", flush=True)
@@ -512,8 +512,11 @@ if not statistics_test:
     research["editorial_proposal"] = proposal
     save_json("research.json", research)
     print("EDITORIAL_STAGE independent_review", flush=True)
-    verdict = generate(review_prompt(proposal, articles, theme_history),
-        schema=verdict_schema(), max_output_tokens=4096)
+    review_input = compact_review_prompt(proposal, articles, theme_history)
+    research["editorial_review_input_characters"] = len(review_input)
+    save_json("research.json", research)
+    print("EDITORIAL_REVIEW_INPUT_CHARACTERS", len(review_input), flush=True)
+    verdict = generate(review_input, schema=verdict_schema(), max_output_tokens=2048)
     selected_theme, assessments = select_theme(proposal, articles, existing, review=verdict, history=ledger["generated"])
     research["editorial_review"] = {"selected": selected_theme, "assessments": assessments,
                                     "independent_review": verdict,
