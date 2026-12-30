@@ -47,6 +47,12 @@ try:
                 url=base+"/column/"+slug+"/"
                 page.goto(url,wait_until="load")
                 page.evaluate("document.fonts.ready")
+                # Load all visible lazy images before measuring and capturing.
+                for image in page.locator("main img").all():
+                    if image.is_visible():
+                        image.scroll_into_view_if_needed()
+                        image.evaluate("img => img.decode().catch(() => {})")
+                page.evaluate("window.scrollTo(0,0)")
                 key=slug+"/"+label
                 measurements=page.evaluate("""() => ({
                     viewport: document.documentElement.clientWidth,
@@ -68,6 +74,7 @@ try:
                 check(measurements["sections"]==6,key+" six sections")
                 check(bool(measurements["tables"]) and all(t["contained"] and t["readable"] for t in measurements["tables"]),key+" table containment and minimum text size")
                 check(bool(measurements["meta"]),key+" meta description")
+                check(not measurements["brokenImages"],key+" broken or unloaded images: "+repr(measurements["brokenImages"]))
                 page.screenshot(path=str(OUT/(slug+"-"+label+".png")),full_page=True,animations="disabled")
                 toc=page.locator("article .journal-toc a")
                 check(toc.count()==6,key+" TOC count")
