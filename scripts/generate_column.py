@@ -214,14 +214,14 @@ save_json("research.json", research)
 print("News:", len(articles))
 print("Existing columns:", len(existing))
 
-def _generate_once(prompt, temperature=0.5, schema=None):
+def _generate_once(prompt, temperature=0.5, schema=None, max_output_tokens=8192):
     payload = {
         "contents": [{
             "parts": [{"text": prompt}]
         }],
         "generationConfig": {
             "temperature": temperature,
-            "maxOutputTokens": 8192,
+            "maxOutputTokens": max_output_tokens,
             "responseMimeType": "application/json"
         }
     }
@@ -269,7 +269,7 @@ def _generate_once(prompt, temperature=0.5, schema=None):
     return data
 
 
-def generate(prompt, schema=None):
+def generate(prompt, schema=None, max_output_tokens=8192):
     # Retry malformed model output without accepting or repairing its contents.
     for attempt in range(3):
         try:
@@ -278,7 +278,7 @@ def generate(prompt, schema=None):
                 "Use double-quoted keys and strings, escape embedded quotes "
                 "and newlines, and do not use trailing commas or code fences."
             )
-            return _generate_once(retry_prompt, 0.5 if attempt == 0 else 0.2, schema)
+            return _generate_once(retry_prompt, 0.5 if attempt == 0 else 0.2, schema, max_output_tokens)
         except (json.JSONDecodeError, ValueError) as error:
             print(f"Invalid JSON response (attempt {attempt + 1}/3): {type(error).__name__}", flush=True)
             if attempt == 2:
@@ -488,9 +488,19 @@ context = json.dumps(research, ensure_ascii=False)
 # Editorial gate: evaluate the reader's job before spending tokens on drafting.
 if not statistics_test:
     from journal_editorial_gate import select_theme, theme_prompt, review_prompt, angle_balance
-    proposal = generate(BRAND + "\n" + rules + "\n" + theme_prompt(
-        articles, existing, ledger["generated"], scope=kind))
-    verdict = generate(review_prompt(proposal, articles, existing))
+    # Theme selection does not require article-writing instructions or repeated
+    # site navigation. Preserve full source text and all historical titles.
+    from journal_editorial_context import compact_history, proposal_schema, verdict_schema
+    theme_history = compact_history(existing)
+    print("EDITORIAL_STAGE proposal", flush=True)
+    proposal = generate(theme_prompt(articles, theme_history, ledger["generated"],
+        scope=kind + (": " + topic if kind == "stock" else "")),
+        schema=proposal_schema(), max_output_tokens=4096)
+    research["editorial_proposal"] = proposal
+    save_json("research.json", research)
+    print("EDITORIAL_STAGE independent_review", flush=True)
+    verdict = generate(review_prompt(proposal, articles, theme_history),
+        schema=verdict_schema(), max_output_tokens=4096)
     selected_theme, assessments = select_theme(proposal, articles, existing, review=verdict, history=ledger["generated"])
     research["editorial_review"] = {"selected": selected_theme, "assessments": assessments,
                                     "independent_review": verdict,
