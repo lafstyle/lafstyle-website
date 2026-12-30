@@ -90,4 +90,39 @@ class EditorialContextTest(unittest.TestCase):
         self.assertIn("quote_verified",prompt)
         self.assertIn(SOURCES[0]["primary_text"],prompt)
 
+
+    def test_checkpoint_roundtrip_and_source_binding(self):
+        from journal_editorial_context import checkpoint_fingerprint,make_proposal_checkpoint,load_proposal_checkpoint,numbered_sources
+        from test_journal_editorial_gate import fixture,SOURCES
+        from copy import deepcopy
+        p,_=fixture()
+        for c in p["candidates"]: c["demand_source_id"]="S1"
+        sources=numbered_sources(SOURCES)
+        key=checkpoint_fingerprint(sources,[],[],"stock")
+        cp=make_proposal_checkpoint(p,key)
+        self.assertEqual(load_proposal_checkpoint(cp,key,sources),p)
+        changed=deepcopy(sources)
+        changed[0]["primary_text"]+=" changed"
+        for invalid in (checkpoint_fingerprint(changed,[],[],"stock"),checkpoint_fingerprint(sources,[{"title":"new"}],[],"stock"),checkpoint_fingerprint(sources,[],[{"title":"new"}],"stock"),checkpoint_fingerprint(sources,[],[],"flow")):
+            with self.assertRaises(ValueError): load_proposal_checkpoint(cp,invalid,sources)
+    def test_checkpoint_invalid_schema_and_unknown_id(self):
+        from journal_editorial_context import make_proposal_checkpoint,load_proposal_checkpoint,numbered_sources
+        from test_journal_editorial_gate import fixture,SOURCES
+        p,_=fixture()
+        sources=numbered_sources(SOURCES)
+        for c in p["candidates"]: c["demand_source_id"]="S9"
+        with self.assertRaises(ValueError): load_proposal_checkpoint(make_proposal_checkpoint(p,"key"),"key",sources)
+        for cp in (None,{},{"version":1,"stage":"approved","fingerprint":"key","raw_proposal":p},make_proposal_checkpoint({"candidates":[]},"key")):
+            with self.assertRaises(ValueError): load_proposal_checkpoint(cp,"key",sources)
+    def test_checkpoint_never_grants_approval(self):
+        from journal_editorial_context import make_proposal_checkpoint,load_proposal_checkpoint,numbered_sources,resolve_source_ids
+        from test_journal_editorial_gate import fixture,SOURCES
+        from journal_editorial_gate import select_theme
+        p,r=fixture()
+        for c in p["candidates"]: c["demand_source_id"]="S1"
+        sources=numbered_sources(SOURCES)
+        restored=resolve_source_ids(load_proposal_checkpoint(make_proposal_checkpoint(p,"key"),"key",sources),sources)
+        self.assertIsNone(select_theme(restored,SOURCES,[],review=None)[0])
+        self.assertIsNotNone(select_theme(restored,SOURCES,[],review=r)[0])
+
 if __name__=="__main__": unittest.main()
