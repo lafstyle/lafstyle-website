@@ -490,12 +490,15 @@ if not statistics_test:
     from journal_editorial_gate import select_theme, theme_prompt, review_prompt, angle_balance
     # Theme selection does not require article-writing instructions or repeated
     # site navigation. Preserve full source text and all historical titles.
-    from journal_editorial_context import compact_history, proposal_schema, verdict_schema
+    from journal_editorial_context import compact_history, proposal_schema, verdict_schema, numbered_sources, numbered_theme_prompt, resolve_source_ids
     theme_history = compact_history(existing)
+    numbered = numbered_sources(articles)
     print("EDITORIAL_STAGE proposal", flush=True)
-    proposal = generate(theme_prompt(articles, theme_history, ledger["generated"],
+    raw_proposal = generate(numbered_theme_prompt(numbered, theme_history, ledger["generated"],
         scope=kind + (": " + topic if kind == "stock" else "")),
-        schema=proposal_schema(), max_output_tokens=4096)
+        schema=proposal_schema([x["source_id"] for x in numbered]), max_output_tokens=4096)
+    proposal = resolve_source_ids(raw_proposal, numbered)
+    research["editorial_proposal_raw"] = raw_proposal
     research["editorial_proposal"] = proposal
     save_json("research.json", research)
     print("EDITORIAL_STAGE independent_review", flush=True)
