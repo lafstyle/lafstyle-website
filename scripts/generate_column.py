@@ -505,7 +505,10 @@ if not statistics_test:
     theme_history = compact_history(existing)
     numbered = numbered_sources(articles)
     editorial_scope = kind + (": " + topic if kind == "stock" else "")
-    fingerprint = checkpoint_fingerprint(numbered, existing, ledger["generated"], editorial_scope)
+    from journal_search_context import read_search_context, search_context_prompt
+    search_context = read_search_context(os.getenv("JOURNAL_SEARCH_CONTEXT"), today)
+    research["search_context"] = search_context
+    fingerprint = checkpoint_fingerprint(numbered, existing, ledger["generated"], {"scope":editorial_scope,"search_context":search_context})
     resume_path = os.getenv("JOURNAL_RESUME_PROPOSAL")
     if resume_path:
         if not (os.getenv("LAFS_ISOLATED_EDITORIAL_TEST") == "1" and os.getenv("GITHUB_REF") == "refs/heads/editorial-jtbd-review"):
@@ -515,7 +518,7 @@ if not statistics_test:
     else:
         print("EDITORIAL_STAGE proposal", flush=True)
         raw_proposal = generate(numbered_theme_prompt(numbered, theme_history, ledger["generated"],
-            scope=editorial_scope),
+            scope=editorial_scope)+search_context_prompt(search_context),
             schema=proposal_schema([x["source_id"] for x in numbered]), max_output_tokens=4096)
     save_json("editorial-proposal-checkpoint.json", make_proposal_checkpoint(raw_proposal, fingerprint))
     proposal = resolve_source_ids(raw_proposal, numbered)
@@ -523,7 +526,7 @@ if not statistics_test:
     research["editorial_proposal"] = proposal
     save_json("research.json", research)
     print("EDITORIAL_STAGE independent_review", flush=True)
-    review_input = compact_review_prompt(proposal, articles, theme_history)
+    review_input = compact_review_prompt(proposal, articles, theme_history)+search_context_prompt(search_context)
     research["editorial_review_input_characters"] = len(review_input)
     save_json("research.json", research)
     print("EDITORIAL_REVIEW_INPUT_CHARACTERS", len(review_input), flush=True)
