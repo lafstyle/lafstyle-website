@@ -61,7 +61,7 @@ def record():
     run = os.environ['GITHUB_RUN_ID']
     if any(x.get('run_id') == run for x in data['generated']):
         return
-    data['generated'].append({'run_id':run,'date':datetime.now(timezone.utc).isoformat(),'title':article['title'],'description':article['description'],'article_type':report['article_type'],'stock_topic':report.get('stock_topic'),'announcement_url':(report.get('selected_announcement') or {}).get('url'),'photo_source':media.get('photo_source')})
+    data['generated'].append({'run_id':run,'date':datetime.now(timezone.utc).isoformat(),'title':article['title'],'description':article['description'],'article_type':report['article_type'],'stock_topic':report.get('stock_topic'),'announcement_url':(report.get('selected_announcement') or {}).get('url'),'photo_source':media.get('photo_source'),'editorial_angle':report.get('editorial_angle')})
     FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2)+'\n')
     save_history('Record reviewed draft')
     print('Generation history saved; no article published')
