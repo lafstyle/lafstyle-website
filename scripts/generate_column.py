@@ -507,7 +507,8 @@ if not statistics_test:
     editorial_scope = kind + (": " + topic if kind == "stock" else "")
     from journal_search_context import read_search_context, search_context_prompt
     search_context = read_search_context(os.getenv("JOURNAL_SEARCH_CONTEXT"), today)
-    research["search_context"] = search_context
+    # Public Actions artifacts must not retain Search Console query rows or metrics.
+    research["search_context"] = {"status": search_context["status"], "source": search_context.get("source"), "market_search_volume_measured": False, "query_rows_retained": False}
     fingerprint = checkpoint_fingerprint(numbered, existing, ledger["generated"], {"scope":editorial_scope,"search_context":search_context})
     resume_path = os.getenv("JOURNAL_RESUME_PROPOSAL")
     if resume_path:
