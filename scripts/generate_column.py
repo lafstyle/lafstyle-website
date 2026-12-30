@@ -505,10 +505,11 @@ if not statistics_test:
     theme_history = compact_history(existing)
     numbered = numbered_sources(articles)
     editorial_scope = kind + (": " + topic if kind == "stock" else "")
-    from journal_search_context import read_search_context, search_context_prompt
+    from journal_search_context import read_search_context, search_context_prompt, public_search_context
     search_context = read_search_context(os.getenv("JOURNAL_SEARCH_CONTEXT"), today)
-    # Public Actions artifacts must not retain Search Console query rows or metrics.
-    research["search_context"] = {"status": search_context["status"], "source": search_context.get("source"), "market_search_volume_measured": False, "query_rows_retained": False}
+    # Only fixed categories, never actual query rows or metrics, reach model prompts or public artifacts.
+    search_hints = public_search_context(search_context)
+    research["search_context"] = search_hints
     fingerprint = checkpoint_fingerprint(numbered, existing, ledger["generated"], {"scope":editorial_scope,"search_context":search_context})
     resume_path = os.getenv("JOURNAL_RESUME_PROPOSAL")
     if resume_path:
@@ -519,7 +520,7 @@ if not statistics_test:
     else:
         print("EDITORIAL_STAGE proposal", flush=True)
         raw_proposal = generate(numbered_theme_prompt(numbered, theme_history, ledger["generated"],
-            scope=editorial_scope)+search_context_prompt(search_context),
+            scope=editorial_scope)+search_context_prompt(search_hints),
             schema=proposal_schema([x["source_id"] for x in numbered]), max_output_tokens=4096)
     save_json("editorial-proposal-checkpoint.json", make_proposal_checkpoint(raw_proposal, fingerprint))
     proposal = resolve_source_ids(raw_proposal, numbered)
@@ -527,7 +528,7 @@ if not statistics_test:
     research["editorial_proposal"] = proposal
     save_json("research.json", research)
     print("EDITORIAL_STAGE independent_review", flush=True)
-    review_input = compact_review_prompt(proposal, articles, theme_history)+search_context_prompt(search_context)
+    review_input = compact_review_prompt(proposal, articles, theme_history)+search_context_prompt(search_hints)
     research["editorial_review_input_characters"] = len(review_input)
     save_json("research.json", research)
     print("EDITORIAL_REVIEW_INPUT_CHARACTERS", len(review_input), flush=True)
