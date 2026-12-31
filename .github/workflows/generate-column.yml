@@ -54,10 +54,12 @@ jobs:
           PYCODE
 
       - name: Install research dependencies
-        run: python3 -m pip install beautifulsoup4
+        run: python3 -m pip install beautifulsoup4 google-auth requests
 
       - name: Generate and review LaFS article
         env:
+          LAFS_GSC_ENABLED: ${{ vars.LAFS_GSC_ENABLED }}
+          LAFS_GSC_PROPERTY: ${{ vars.LAFS_GSC_PROPERTY || 'sc-domain:lafstyle.jp' }}
           JOURNAL_TYPE: ${{ inputs.article_type || 'auto' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/generate_column.py
