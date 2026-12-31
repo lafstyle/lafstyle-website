@@ -1,0 +1,76 @@
+name: Prepared editorial brief live preflight
+on:
+  push:
+    branches: [editorial-jtbd-review]
+    paths: ['.github/workflows/journal-prepared-brief-preflight.yml']
+permissions:
+  contents: read
+jobs:
+  preflight:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Restore read-only history and include newly published article
+        run: |
+          git fetch --no-tags origin refs/heads/journal-history
+          git show FETCH_HEAD:journal-history.json > journal-history.json
+          git fetch --no-tags origin refs/heads/main
+          git archive FETCH_HEAD column/journal-63c5a7004219/index.html | tar -x
+          test -s column/journal-63c5a7004219/index.html
+      - run: python3 -m pip install beautifulsoup4
+      - name: Check prepared-brief safeguards and verify live reference
+        env:
+          JOURNAL_PREPARED_BRIEF: content-planning-sales-questions-v1
+          JOURNAL_PREPARED_BRIEF_PREFLIGHT: '1'
+          LAFS_ISOLATED_EDITORIAL_TEST: '1'
+          JOURNAL_TYPE: stock
+          JOURNAL_TOPIC: Content planning
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import os, json, runpy
+          from pathlib import Path
+          from unittest.mock import patch
+          from journal_prepared_brief import configured_brief,verify_prepared_brief,BRIEF
+          import journal_http
+          assert not os.getenv("GEMINI_API_KEY")
+          b=configured_brief()
+          source=[{"url":b["demand_url"],"primary_text":b["demand_quote"]}]
+          history=[{"title":"異なる経営課題についての既存記事"}]
+          assert verify_prepared_brief(b,source,history)==b
+          for bad_sources,bad_history in (([],history),(source,[]),(source,[{"title":b["title"]}]),(source,[{"title":"別のタイトル","decision":b["decision"]}])):
+              try:verify_prepared_brief(b,bad_sources,bad_history)
+              except ValueError:pass
+              else:raise AssertionError("Unsafe prepared brief accepted")
+          with patch.dict(os.environ,{"GITHUB_REF":"refs/heads/main"}):
+              try:configured_brief()
+              except ValueError:pass
+              else:raise AssertionError("Main runtime accepted")
+          with patch.dict(os.environ,{"JOURNAL_PREPARED_BRIEF":"","JOURNAL_PREPARED_BRIEF_PREFLIGHT":""}):
+              assert configured_brief() is None
+          history_bytes=Path("journal-history.json").read_bytes()
+          def no_paid_calls(*args,**kwargs):
+              raise AssertionError("Unexpected model call in preflight")
+          journal_http.fetch_json=no_paid_calls
+          try:
+              runpy.run_path("scripts/generate_column.py",run_name="__main__")
+          except SystemExit as e:
+              assert e.code==0,e.code
+          else:raise AssertionError("Expected preflight exit")
+          assert Path("journal-history.json").read_bytes()==history_bytes
+          assert not Path("article.json").exists()
+          r=json.loads(Path("research.json").read_text())
+          assert r["editorial_review"]["selected"]==BRIEF
+          assert r["editorial_review"]["independent_theme_score"] is None
+          assert any("journal-63c5a7004219" in a.get("path","") for a in r["existing_columns"])
+          print("PREPARED_BRIEF_AUDIT",json.dumps({"title":BRIEF["title"],"sources":len(r["articles"]),"historical_articles":len(r["existing_columns"]),"source_verified":True,"new_public_article_in_history":True,"theme_score_claimed":False,"ai_calls":0,"history_unchanged":True,"deployment":False},ensure_ascii=False))
+          PY
+      - uses: actions/upload-artifact@v5
+        if: success()
+        with:
+          name: prepared-brief-preflight
+          path: research.json
+          retention-days: 7
