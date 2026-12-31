@@ -8,7 +8,7 @@ permissions:
   contents: read
 jobs:
   access:
-    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Check read-only Search Console access without exposing data')
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && (github.event_name == 'workflow_dispatch' || github.event.head_commit.message == 'Verify registered OAuth credentials via read-only Search Console audit')
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -26,6 +26,9 @@ jobs:
             exit 0
           fi
           echo "AUDIT_GSC_CREDENTIAL=present"
+          if [ -n "$GSC_OAUTH_CREDENTIALS_JSON" ]; then
+            echo "AUDIT_GSC_AUTH_MODE=oauth"
+          fi
           python3 -m pip install --quiet google-auth requests
           python3 scripts/fetch_journal_search_context.py "$target"
           if [ -f "$target" ]; then
