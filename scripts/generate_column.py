@@ -528,7 +528,7 @@ if not statistics_test:
     research["editorial_proposal"] = proposal
     save_json("research.json", research)
     print("EDITORIAL_STAGE independent_review", flush=True)
-    review_input = compact_review_prompt(proposal, articles, theme_history)+search_context_prompt(search_hints)
+    review_input = compact_review_prompt(proposal, articles, theme_history, scope=editorial_scope)+search_context_prompt(search_hints)
     research["editorial_review_input_characters"] = len(review_input)
     save_json("research.json", research)
     print("EDITORIAL_REVIEW_INPUT_CHARACTERS", len(review_input), flush=True)
