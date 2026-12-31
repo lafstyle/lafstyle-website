@@ -111,6 +111,7 @@ def theme_prompt(sources, existing, history=(), *, limited=False, scope=""):
 理由・方法・共通点で終わるタイトルに偏らない。危機感は実証可能なリスクのみ、逆説は条件と反証を示す。
 既存記事・生成履歴と主題・ジョブの実質重複を避ける。一般消費者向け生活改善は不可。
 資料の関連性と需要の根拠は区別する。検索数や顧客の声を創作しない。需要の根拠がなければblocking_issuesに記載する。
+指定scopeがある場合、3案すべてをその課題領域内に限定する。同じ資料ページに掲載されていても別領域の記述を類推で転用しない。融資・信用の説明を採用需要の根拠にするなど、対象者・意思決定が異なる記述は不適格。タイトル表現が違っても過去記事と読者の意思決定が同じなら不適格とする。
 JSONのみ。candidates配列（3件）。各案に title, persona, situation, functional_job, emotional_job, social_job, alternative, decision, angle, distinctive_insight, demand_url, demand_quote, demand_explanation, scores, blocking_issues を含める。
 demand_quoteは提供資料primary_textの逐語引用40文字以上。scoresは persona(15), job(25), urgency(20), originality(15), business(15), demand(10)の整数。blocking_issuesは文字列配列。
 限定記事では registration_value（登録に見合う価値）, practical_asset（実務資料の具体仕様）, public_value（公開部分独自の価値）も必須。
