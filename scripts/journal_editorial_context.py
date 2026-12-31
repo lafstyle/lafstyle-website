@@ -46,6 +46,7 @@ def verdict_schema():
     fields={"index":{"type":"INTEGER"}}
     fields.update({k:{"type":"BOOLEAN"} for k in ("business_scope","job_specific","demand_supported","distinct_from_history","title_grounded","limited_value")})
     fields["scores"]=_scores()
+    fields["score_reasons"]={"type":"OBJECT","required":list(WEIGHTS),"properties":{k:{"type":"STRING"} for k in WEIGHTS}}
     fields["blocking_issues"]={"type":"ARRAY","items":{"type":"STRING"}}
     return _array_object("verdicts",fields)
 
