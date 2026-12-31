@@ -1,0 +1,86 @@
+name: Japanese typography preview check
+on:
+  push:
+    branches: [journal-font-check-20261231]
+    paths: ['.github/workflows/journal-font-render-check.yml']
+permissions:
+  contents: read
+jobs:
+  verify:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/journal-font-check-20261231'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Install Japanese fonts and browser
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y fonts-noto-cjk
+          python3 -m pip install playwright==1.51.0
+          python3 -m playwright install --with-deps chromium
+          fc-match 'Noto Sans CJK JP'
+      - name: Inspect exact release page in Japanese font environment
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit,unquote
+          from playwright.sync_api import sync_playwright,expect
+          import hashlib,json
+          root=Path.cwd()
+          article=root/'column/journal-63c5a7004219/index.html'
+          raw=article.read_bytes()
+          assert hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()=='89fa326490b251d796990f773a94fd6c59297f53'
+          out=root/'font-evidence';out.mkdir()
+          (out/'article.html').write_bytes(raw)
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width in (320,390,1280):
+                  ctx=browser.new_context(viewport={'width':width,'height':900},locale='ja-JP',service_workers='block',device_scale_factor=1)
+                  def route(r):
+                      u=urlsplit(r.request.url)
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):
+                          r.abort();return
+                      f=(root/unquote(u.path).lstrip('/')).resolve()
+                      if not f.is_relative_to(root):r.abort();return
+                      if f.is_dir():f=f/'index.html'
+                      if f.is_file():r.fulfill(path=str(f))
+                      else:r.fulfill(status=404,body='Not found')
+                  ctx.route('**/*',route)
+                  page=ctx.new_page();errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  assert page.goto('https://lafstyle.jp/column/journal-63c5a7004219/',wait_until='load').ok
+                  page.evaluate('document.fonts.ready')
+                  assert page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1')
+                  session=ctx.new_cdp_session(page);session.send('DOM.enable');session.send('CSS.enable')
+                  doc=session.send('DOM.getDocument')['root']['nodeId']
+                  fonts={}
+                  for sel in ('h1','article > p','article h2','.reading-table td'):
+                      node=session.send('DOM.querySelector',{'nodeId':doc,'selector':sel})['nodeId']
+                      data=session.send('CSS.getPlatformFontsForNode',{'nodeId':node})['fonts']
+                      fonts[sel]=data
+                      assert any('Noto Sans CJK JP' in f['familyName'] and f['glyphCount']>0 for f in data),(sel,data)
+                  assert page.locator('article').evaluate('(a)=>getComputedStyle(a).fontSize')=='17px'
+                  assert page.locator('.reading-table').count()==4
+                  if width<=600:
+                      assert page.locator('.reading-table td').first.evaluate('(a)=>getComputedStyle(a).display')=='block'
+                      assert page.locator('.reading-table td').first.evaluate('(a)=>getComputedStyle(a,"::before").content') not in ('none','normal','""')
+                  assert not errors,errors
+                  page.screenshot(path=str(out/f'journal-{width}.png'),full_page=True)
+                  page.screenshot(path=str(out/f'top-{width}.png'))
+                  first=page.locator('article > p').first
+                  first.scroll_into_view_if_needed()
+                  page.screenshot(path=str(out/f'body-{width}.png'))
+                  page.locator('.reading-table').first.scroll_into_view_if_needed()
+                  page.screenshot(path=str(out/f'table-{width}.png'))
+                  print('FONT_RENDER_PASS',width,json.dumps(fonts,ensure_ascii=False),flush=True)
+                  ctx.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: japanese-font-preview
+          path: font-evidence/
+          retention-days: 7
