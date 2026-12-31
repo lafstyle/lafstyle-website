@@ -11,7 +11,7 @@ def fixture():
     verdicts=[]
     for i, (title, angle) in enumerate(zip(["広告費を増やす前に確認したいこと","商談が消える見積書の盲点","採用予算はどこに配分する？"],["疑問提起","危機感・損失回避","比較"])):
         candidates.append(dict(title=title, angle=angle, persona="経営者", situation="予算会議", functional_job="判断する", emotional_job="不安を減らす", social_job="説明する", alternative="現状維持", decision="予算配分", distinctive_insight="判断条件", demand_url=URL, demand_quote=QUOTE, demand_explanation="fixture", scores=dict(WEIGHTS), blocking_issues=[], registration_value="詳細比較", practical_asset="計算表", public_value="初期診断"))
-        verdicts.append(dict(index=i+1,business_scope=True,job_specific=True,demand_supported=True,distinct_from_history=True,title_grounded=True,limited_value=True,scores=dict(WEIGHTS),blocking_issues=[]))
+        verdicts.append(dict(index=i+1,business_scope=True,job_specific=True,demand_supported=True,distinct_from_history=True,title_grounded=True,limited_value=True,scores=dict(WEIGHTS),score_reasons={k:"Synthetic test reason for "+k for k in WEIGHTS},blocking_issues=[]))
     return {"candidates":candidates},{"verdicts":verdicts}
 
 class EditorialGateTest(unittest.TestCase):
@@ -119,3 +119,33 @@ class EditorialGateTest(unittest.TestCase):
         self.assertIn("business_scope=false",review)
         self.assertIn("demand_supported=false",review)
         self.assertIn("distinct_from_history=false",review)
+
+    def test_score_reasons_required_and_retained(self):
+        p,r=fixture()
+        selected,checks=select_theme(p,SOURCES,[],review=r)
+        self.assertIsNotNone(selected)
+        self.assertEqual(checks[0]["score_reasons"],r["verdicts"][0]["score_reasons"])
+        for v in r["verdicts"]: v.pop("score_reasons")
+        selected,checks=select_theme(p,SOURCES,[],review=r)
+        self.assertIsNone(selected)
+        self.assertTrue(all("Independent score reasons missing or invalid" in a["issues"] for a in checks))
+
+    def test_malformed_score_reasons_block(self):
+        for bad in ("", "  ", "15/15点", 15, "a"*241):
+            p,r=fixture()
+            for v in r["verdicts"]: v["score_reasons"]["persona"]=bad
+            self.assertIsNone(self.run_gate(p,r),repr(bad))
+        for missing in ("persona","demand"):
+            p,r=fixture()
+            for v in r["verdicts"]: v["score_reasons"].pop(missing)
+            self.assertIsNone(self.run_gate(p,r))
+
+    def test_score_reason_schema_and_rubric(self):
+        from journal_editorial_context import verdict_schema
+        from journal_editorial_gate import theme_prompt,review_prompt,SCORING_RUBRIC
+        item=verdict_schema()["properties"]["verdicts"]["items"]
+        self.assertIn("score_reasons",item["required"])
+        self.assertEqual(set(item["properties"]["score_reasons"]["required"]),set(WEIGHTS))
+        p,r=fixture()
+        self.assertIn(SCORING_RUBRIC,theme_prompt(SOURCES,[]))
+        self.assertIn(SCORING_RUBRIC,review_prompt(p,SOURCES,[]))
