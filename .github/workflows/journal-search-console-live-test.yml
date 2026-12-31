@@ -1,0 +1,32 @@
+name: Journal Search Console Live Check
+on:
+  push:
+    branches: [feature/journal-search-console]
+    paths: ['.github/workflows/journal-search-console-live-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  read-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    if: github.repository == 'lafstyle/lafstyle-website' && (github.ref == 'refs/heads/feature/journal-search-console' || github.ref == 'refs/heads/main')
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install google-auth requests
+      - name: Verify OAuth refresh and Search Console queries without exposing metrics
+        env:
+          LAFS_GSC_ENABLED: 'YES'
+          LAFS_GSC_PROPERTY: 'sc-domain:lafstyle.jp'
+          LAFS_GSC_OAUTH_JSON: ${{ secrets.LAFS_GSC_OAUTH_JSON }}
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          from journal_search_console import fetch_report
+          _, _, status = fetch_report()
+          print("Search Console connection:", status)
+          if status != "ok":
+              raise SystemExit(1)
+          print("PASS: OAuth refresh and all three read-only API requests")
+          PY
