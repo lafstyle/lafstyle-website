@@ -18,9 +18,10 @@ jobs:
       - name: Check optional credential and read-only retrieval
         env:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+          GSC_OAUTH_CREDENTIALS_JSON: ${{ secrets.GSC_OAUTH_CREDENTIALS_JSON }}
         run: |
           target="$RUNNER_TEMP/search-access-audit.json"
-          if [ -z "$GSC_SERVICE_ACCOUNT_JSON" ]; then
+          if [ -z "$GSC_SERVICE_ACCOUNT_JSON" ] && [ -z "$GSC_OAUTH_CREDENTIALS_JSON" ]; then
             echo "AUDIT_GSC_CREDENTIAL=missing"
             exit 0
           fi
