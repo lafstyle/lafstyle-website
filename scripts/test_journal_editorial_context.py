@@ -187,7 +187,8 @@ class SourceScopeTest(unittest.TestCase):
         self.raw="Unrelated guide navigation "+self.chapter+" "+END+" Lean startup business plans and loan details."
     def test_extract_only_target_chapter(self):
         from journal_source_scope import scoped_primary_text
-        self.assertEqual(scoped_primary_text(self.url,self.raw),self.chapter.strip())
+        # The extractor deliberately collapses whitespace; preserve every word in order.
+        self.assertEqual(scoped_primary_text(self.url,self.raw)," ".join(self.chapter.split()))
     def test_changed_or_missing_boundaries_fail_closed(self):
         from journal_source_scope import scoped_primary_text
         for raw in (self.raw.replace(self.start,"Changed"),self.raw.replace(self.end,"Changed"),self.raw+self.start,self.raw.replace(self.required[1],"Changed"),self.end+" "+self.chapter,self.raw.replace(self.start,self.start+" Lean startup business plans ")):
