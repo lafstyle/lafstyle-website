@@ -271,8 +271,10 @@ def _generate_once(prompt, temperature=0.5, schema=None, max_output_tokens=8192)
 
 
 def generate(prompt, schema=None, max_output_tokens=8192):
-    # Retry malformed model output without accepting or repairing its contents.
-    for attempt in range(3):
+    # The isolated paid validation has one attempt per stage; never spend its
+    # independent-review allowance retrying a malformed proposal.
+    attempts = 1 if os.getenv("LAFS_ISOLATED_EDITORIAL_TEST") == "1" else 3
+    for attempt in range(attempts):
         try:
             retry_prompt = prompt if attempt == 0 else (
                 prompt + "\nReturn exactly one valid JSON object. "
@@ -281,9 +283,9 @@ def generate(prompt, schema=None, max_output_tokens=8192):
             )
             return _generate_once(retry_prompt, 0.5 if attempt == 0 else 0.2, schema, max_output_tokens)
         except (json.JSONDecodeError, ValueError) as error:
-            print(f"Invalid JSON response (attempt {attempt + 1}/3): {type(error).__name__}", flush=True)
-            if attempt == 2:
-                raise RuntimeError("Invalid JSON after 3 attempts; preview blocked") from None
+            print(f"Invalid JSON response (attempt {attempt + 1}/{attempts}): {type(error).__name__}", flush=True)
+            if attempt + 1 == attempts:
+                raise RuntimeError(f"Invalid JSON after {attempts} attempt(s); preview blocked") from None
             time.sleep(15 * (attempt + 1))
 
 
