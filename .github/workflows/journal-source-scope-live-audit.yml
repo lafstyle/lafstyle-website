@@ -1,0 +1,54 @@
+name: Verify scoped public journal source and retained editorial evidence
+on:
+  push:
+    branches: [editorial-jtbd-review]
+    paths: ['.github/workflows/journal-source-scope-live-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  audit:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: python3 -m pip install beautifulsoup4
+      - uses: actions/download-artifact@v5
+        with:
+          name: isolated-editorial-test
+          run-id: '52891268390'
+          github-token: ${{ github.token }}
+          path: retained-evidence
+      - name: Verify live chapter and replay original evidence without AI
+        run: |
+          PYTHONPATH=scripts python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          from audit_publication import refresh_sources
+          from journal_source_scope import scoped_primary_text,START,END,REQUIRED
+          from journal_editorial_gate import norm
+          url="https://www.sba.gov/business-guide/plan-your-business/market-research-competitive-analysis"
+          record=refresh_sources([{"url":url}])[0]
+          text=record["primary_text"]
+          assert text.startswith(START) and END not in text
+          assert all(x in text for x in REQUIRED)
+          assert record["sha256"]==hashlib.sha256(text.encode()).hexdigest()
+          reference_quote="Market research blends consumer behavior and economic trends to confirm and improve your business idea."
+          assert norm(reference_quote) in norm(text)
+          old=json.loads(Path("retained-evidence/research.json").read_text())
+          original=next(x for x in old["articles"] if x["url"]==url)
+          scoped=scoped_primary_text(url,original["primary_text"])
+          assert len(scoped)<len(original["primary_text"])
+          print("AUDIT_SCOPE_LIVE",json.dumps({"characters":len(text),"sha256":record["sha256"],"retained_original_characters":len(original["primary_text"]),"retained_scoped_characters":len(scoped),"same_as_retained_chapter":text==scoped,"quote_revalidated":True,"ai_calls":0}))
+          for i,c in enumerate(old["editorial_proposal"]["candidates"],1):
+              quote=norm(c["demand_quote"])
+              print("AUDIT_PRIOR_CANDIDATE",json.dumps({"index":i,"title":c["title"],"quote_in_original":quote in norm(original["primary_text"]),"quote_in_scoped_chapter":quote in norm(scoped),"quote_in_live_chapter":quote in norm(text)},ensure_ascii=False))
+          for i,a in enumerate(old["editorial_review"]["assessments"],1):
+              print("AUDIT_PRIOR_ASSESSMENT",json.dumps({"index":i,"score":a.get("score"),"issues":a.get("issues",[])},ensure_ascii=False))
+          budget=json.loads(Path("retained-evidence/editorial-test-budget.json").read_text())
+          assert budget["api_requests_attempted"]==2 and budget["local_history_unchanged"] is True and budget["publication_requested"] is False and budget["line_delivery_requested"] is False
+          print("AUDIT_SCOPE_PASS source_retrieved=true prior_evidence_checked=true ai_calls=0 deployment=false")
+          PY
