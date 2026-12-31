@@ -39,6 +39,7 @@ def refresh_sources(evidence):
     import hashlib
     from urllib.parse import urlsplit
     from bs4 import BeautifulSoup
+    from journal_source_scope import scoped_primary_text
     allowed = ('google.com', 'blog.google', 'about.fb.com', 'meta.com', 'worldbank.org', 'go.jp', 'dentsu.co.jp', 'linkedin.com', 'tiktok.com', 'youtube.com', 'microsoft.com', 'sba.gov')
     def approved(url):
         u = urlsplit(url); host = u.hostname or ''
@@ -68,6 +69,7 @@ def refresh_sources(evidence):
         if main is None: raise ValueError('Primary article body missing')
         for tag in main.select('script,style,nav,footer,aside,header,form'): tag.decompose()
         text = main.get_text(' ',strip=True)
+        text = scoped_primary_text(url, text)
         if not 300<=len(text)<=60000: raise ValueError('Primary source text incomplete or oversized')
         refreshed.append({'url':url,'final_url':final_url,'title':soup.title.get_text(strip=True) if soup.title else '', 'primary_text':text,'retrieved_at':datetime.now(ZoneInfo('Asia/Tokyo')).isoformat(),'sha256':hashlib.sha256(text.encode()).hexdigest()})
     if not refreshed: raise ValueError('No primary sources')
