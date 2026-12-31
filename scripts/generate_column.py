@@ -535,7 +535,7 @@ if not statistics_test:
     research["editorial_review_input_characters"] = len(review_input)
     save_json("research.json", research)
     print("EDITORIAL_REVIEW_INPUT_CHARACTERS", len(review_input), flush=True)
-    verdict = generate(review_input, schema=verdict_schema(), max_output_tokens=2048)
+    verdict = generate(review_input, schema=verdict_schema(), max_output_tokens=4096)
     selected_theme, assessments = select_theme(proposal, articles, existing, review=verdict, history=ledger["generated"])
     research["editorial_review"] = {"selected": selected_theme, "assessments": assessments,
                                     "independent_review": verdict,
