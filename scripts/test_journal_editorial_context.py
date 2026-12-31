@@ -18,7 +18,7 @@ class EditorialContextTest(unittest.TestCase):
         self.assertEqual(set(props["properties"]["scores"]["required"]),set(WEIGHTS))
     def test_verdict_schema_matches_gate(self):
         props=verdict_schema()["properties"]["verdicts"]["items"]
-        self.assertEqual(set(props["required"]),{"index","business_scope","job_specific","demand_supported","distinct_from_history","title_grounded","limited_value","scores","blocking_issues"})
+        self.assertEqual(set(props["required"]),{"index","business_scope","job_specific","demand_supported","distinct_from_history","title_grounded","limited_value","scores","score_reasons","blocking_issues"})
         self.assertEqual(set(props["properties"]["scores"]["required"]),set(WEIGHTS))
 
 
