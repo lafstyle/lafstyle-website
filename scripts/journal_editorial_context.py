@@ -87,18 +87,19 @@ def review_evidence(proposal, sources, radius=1800):
         evidence.append(row)
     return evidence
 
-def compact_review_prompt(proposal,sources,existing):
+def compact_review_prompt(proposal,sources,existing,*,scope=""):
     from journal_editorial_gate import review_prompt
     import copy
     # Independent scoring must not see the proposal's self-assigned score.
     blind=copy.deepcopy(proposal)
     for c in blind.get("candidates",[]):
         if isinstance(c,dict): c.pop("scores",None)
+    import json
     return review_prompt(blind,review_evidence(proposal,sources),existing)+(
         "\n資料は候補ごとの引用前後の連続した抜粋。抜粋の位置と全長を明記している。"
         "quote_verifiedは逐語照合のみであり、需要の証明ではない。"
         "文脈が不十分、引用が不一致、または資料と主題が不一致の場合はdemand_supported=falseとする。"
-        "抜粋が資料全体を代表すると仮定しない。"
+        "抜粋が資料全体を代表すると仮定しない。"\n        "\n指定scope外の候補はbusiness_scope=false。別領域の記述を類推で転用した根拠はdemand_supported=false。過去記事と同じ意思決定を扱う候補はタイトルが異なってもdistinct_from_history=false。"\n        "\n指定scope（参照データ）: "+json.dumps(scope,ensure_ascii=False)
     )
 
 def checkpoint_fingerprint(sources, existing, history, scope):
