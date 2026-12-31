@@ -125,4 +125,56 @@ class EditorialContextTest(unittest.TestCase):
         self.assertIsNone(select_theme(restored,SOURCES,[],review=None)[0])
         self.assertIsNotNone(select_theme(restored,SOURCES,[],review=r)[0])
 
+
+    def test_reviewed_history_roundtrip_blocks_repeated_decision(self):
+        import json,os,tempfile
+        from pathlib import Path
+        from unittest.mock import patch
+        import journal_history as h
+        from journal_editorial_context import history_fields,generated_history_rows,compact_history
+        from journal_editorial_gate import select_theme
+        from test_journal_editorial_gate import fixture,SOURCES
+        p,r=fixture()
+        decision="広告の追加予算を有効商談獲得単価から判断する"
+        theme=dict(p["candidates"][0],decision=decision)
+        theme["search_context"]={"query":"PRIVATE_TEST_MARKER"}
+        theme["demand_quote"]="SOURCE_TEST_MARKER"
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp)
+            inputs={"article.json":{"title":"既存の予算判断記事","description":"過去の説明"},
+                    "quality-report.json":{"automatic_checks_passed":True,"history_version":"STEP35","article_type":"stock","editorial_angle":theme["angle"],"editorial_history_fields":history_fields(theme)},
+                    "journal-preview/media-report.json":{}}
+            for name,obj in inputs.items():
+                target=root/name
+                target.parent.mkdir(parents=True,exist_ok=True)
+                target.write_text(json.dumps(obj),encoding="utf-8")
+            old=Path.cwd()
+            try:
+                os.chdir(root)
+                with patch.object(h,"save_history") as save,patch.dict(os.environ,{"GITHUB_RUN_ID":"offline-history-1"}):
+                    h.record()
+                    h.record()
+                    save.assert_called_once()
+                ledger=h.load_history()
+            finally:
+                os.chdir(old)
+        self.assertEqual(len(ledger["generated"]),1)
+        history=generated_history_rows(ledger["generated"])
+        self.assertEqual(history[0]["decision"],decision)
+        self.assertEqual(compact_history(history)[0]["decision"],decision)
+        self.assertNotIn("PRIVATE_TEST_MARKER",str(ledger))
+        self.assertNotIn("SOURCE_TEST_MARKER",str(ledger))
+        for c in p["candidates"]:c["decision"]=decision
+        self.assertIsNone(select_theme(p,SOURCES,history,review=r)[0])
+
+    def test_legacy_and_bounded_history_projection(self):
+        from journal_editorial_context import history_fields,generated_history_rows,compact_history
+        self.assertEqual(history_fields(None),{})
+        self.assertEqual(history_fields({"decision":" ","functional_job":1,"extra":"discard"}),{})
+        self.assertEqual(len(history_fields({"decision":"a"*600})["decision"]),500)
+        history=generated_history_rows([{"title":"旧記事","description":"旧記事の説明"}])
+        self.assertNotIn("decision",history[0])
+        self.assertEqual(compact_history(history)[0]["content_excerpt"],"旧記事の説明")
+        self.assertEqual(compact_history([{"title":"旧記事","description":"説明"}])[0]["content_excerpt"],"説明")
+
 if __name__=="__main__": unittest.main()
