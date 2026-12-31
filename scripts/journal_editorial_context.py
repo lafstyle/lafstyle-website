@@ -2,15 +2,30 @@
 import re
 from journal_editorial_gate import FIELDS, WEIGHTS
 
+HISTORY_FIELDS=("functional_job","emotional_job","social_job","situation","decision","distinctive_insight")
+
+def history_fields(record):
+    """Retain only bounded editorial metadata; never copy evidence or search rows."""
+    if not isinstance(record,dict):
+        return {}
+    return {k:record[k].strip()[:500] for k in HISTORY_FIELDS
+            if isinstance(record.get(k),str) and record[k].strip()}
+
 def compact_history(existing):
     rows=[]
     for item in existing:
         title=item["title"]
-        content=item.get("content","")
+        content=item.get("content",item.get("description",""))
         # Keep the original leading context, not an invented summary.
         excerpt=re.sub(r"\s+"," ",content).strip()[:1400] if isinstance(content,str) else ""
-        rows.append({"title":title,"content_excerpt":excerpt,"excerpt_is_partial":len(content)>1400 if isinstance(content,str) else False})
+        rows.append({"title":title,"content_excerpt":excerpt,"excerpt_is_partial":len(content)>1400 if isinstance(content,str) else False,
+                     **history_fields(item)})
     return rows
+
+def generated_history_rows(generated):
+    """Project public generation records into the exact and semantic gates."""
+    return [{"title":x["title"],"path":"generation-history","content":x.get("description",""),
+             **history_fields(x)} for x in generated if isinstance(x,dict) and x.get("title")]
 
 def _scores():
     return {"type":"OBJECT","required":list(WEIGHTS),"properties":{k:{"type":"INTEGER"} for k in WEIGHTS}}
