@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    # Retired: all approved requests have been consumed. A fresh explicitly approved test requires a new guard.
-    if: ${{ false }}
+    # One-time authorization: two API attempts total; no reruns, no production changes.
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run newly approved two-request theme validation 2026-12-31 1201 JST'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -25,7 +25,7 @@ jobs:
           python3 -c 'import json; x=json.load(open("journal-history.json")); assert isinstance(x["generated"],list) and isinstance(x["published"],list) and x["generated"]'
       - name: Install research dependencies
         run: python3 -m pip install beautifulsoup4
-      - name: Validate editorial theme with two remaining API requests
+      - name: Validate editorial theme with two newly approved API requests
         env:
           LAFS_ISOLATED_EDITORIAL_TEST: '1'
           LAFS_THEME_ONLY_TEST: '1'
