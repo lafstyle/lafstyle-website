@@ -80,6 +80,8 @@ if statistics_test:
 elif override in ("stock", "flow"):
     kind = override
 
+from journal_prepared_brief import configured_brief, verify_prepared_brief
+prepared_brief = configured_brief()
 articles = []
 cutoff = datetime.now(timezone.utc) - timedelta(days=30)
 
@@ -402,7 +404,10 @@ if kind == "stock":
                 save_json('research.json', research)
             try:
                 theme_only = os.getenv("LAFS_THEME_ONLY_TEST") == "1"
-                if theme_only:
+                if prepared_brief is not None:
+                    # Exact prepared source; verify its quote against live text below.
+                    selection = {"selected":[{"url":prepared_brief["demand_url"],"quote":prepared_brief["demand_quote"],"reason":"Prepared editorial brief; live quote verification required"}]}
+                elif theme_only:
                     if not (os.getenv("LAFS_ISOLATED_EDITORIAL_TEST") == "1" and os.getenv("GITHUB_REF") == "refs/heads/editorial-jtbd-review" and candidate_topic == "Customer research"):
                         raise SystemExit("Theme-only runtime not permitted")
                     # Reuse the exact previously accepted evidence, subject to the
@@ -498,8 +503,18 @@ if statistics_test:
     rules += "\n日本のインターネット利用動向を主題とし、日本企業のデジタル集客への示唆を解説する。タイトルにも日本のインターネット利用を明記する。"
 context = json.dumps(research, ensure_ascii=False)
 
+# A prepared brief is an explicit isolated alternative, not an AI-score pass.
+if prepared_brief is not None:
+    selected_theme = verify_prepared_brief(prepared_brief, articles, existing)
+    research["editorial_review"] = {"selected":selected_theme,"assessment_method":"prepared_brief_source_and_history_checks","independent_theme_score":None,"human_review_required":True,"search_volume_measured":False}
+    save_json("research.json", research)
+    if os.getenv("JOURNAL_PREPARED_BRIEF_PREFLIGHT") == "1":
+        print("PREPARED_BRIEF_PREFLIGHT_PASS", flush=True)
+        raise SystemExit(0)
+    rules += "\n企画のタイトルをそのまま使い、読者の意思決定と実務成果物に必ず応える。企画はAIの独立採点を通過したものではないため、完成原稿の審査では主題、独自性、根拠と既存記事との重複を厳格に確認する。\n" + json.dumps(selected_theme, ensure_ascii=False)
+    context = json.dumps(research, ensure_ascii=False)
 # Editorial gate: evaluate the reader's job before spending tokens on drafting.
-if not statistics_test:
+elif not statistics_test:
     from journal_editorial_gate import select_theme, theme_prompt, review_prompt, angle_balance
     # Theme selection does not require article-writing instructions or repeated
     # site navigation. Preserve full source text and all historical titles.
@@ -980,6 +995,7 @@ report = {
     "characters": length,
     "sources": article.get("sources", []),
     "existing_columns_checked": len(existing),
+    "editorial_selection_method": "prepared_brief" if prepared_brief is not None else ("statistics" if statistics_test else "independent_theme_review"),
     "editorial_angle": None if statistics_test else selected_theme["angle"],
     "editorial_history_fields": {} if statistics_test else history_fields(selected_theme),
     "automatic_checks_passed": passed,
