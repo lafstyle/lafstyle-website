@@ -17,7 +17,6 @@ on:
 
 permissions:
   contents: write
-  id-token: write
 
 concurrency:
   group: lafs-journal-history
@@ -57,18 +56,10 @@ jobs:
       - name: Install research dependencies
         run: python3 -m pip install beautifulsoup4 google-auth requests
 
-      - name: Authenticate Search Console (read only)
-        id: gsc_auth
-        if: vars.LAFS_GSC_ENABLED == 'YES' && github.ref == 'refs/heads/main'
-        continue-on-error: true
-        uses: google-github-actions/auth@v3
-        with:
-          workload_identity_provider: ${{ vars.LAFS_GSC_WIF_PROVIDER }}
-          service_account: ${{ vars.LAFS_GSC_SERVICE_ACCOUNT }}
-          create_credentials_file: true
       - name: Generate and review LaFS article
         env:
-          LAFS_GSC_ENABLED: ${{ steps.gsc_auth.outcome == 'success' && 'YES' || 'NO' }}
+          LAFS_GSC_ENABLED: ${{ github.ref == 'refs/heads/main' && vars.LAFS_GSC_ENABLED == 'YES' && 'YES' || 'NO' }}
+          LAFS_GSC_OAUTH_JSON: ${{ github.ref == 'refs/heads/main' && vars.LAFS_GSC_ENABLED == 'YES' && secrets.LAFS_GSC_OAUTH_JSON || '' }}
           LAFS_GSC_PROPERTY: ${{ vars.LAFS_GSC_PROPERTY || 'sc-domain:lafstyle.jp' }}
           JOURNAL_TYPE: ${{ inputs.article_type || 'auto' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
