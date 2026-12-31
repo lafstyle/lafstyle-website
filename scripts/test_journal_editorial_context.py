@@ -177,4 +177,26 @@ class EditorialContextTest(unittest.TestCase):
         self.assertEqual(compact_history(history)[0]["content_excerpt"],"旧記事の説明")
         self.assertEqual(compact_history([{"title":"旧記事","description":"説明"}])[0]["content_excerpt"],"説明")
 
+
+class SourceScopeTest(unittest.TestCase):
+    def setUp(self):
+        from journal_source_scope import SBA_MARKET_PATH,START,END,REQUIRED
+        self.url="https://www.sba.gov"+SBA_MARKET_PATH
+        self.start,self.end,self.required=START,END,REQUIRED
+        self.chapter=START+" "+("Synthetic evidence about market research. "*20)+" ".join(x+" "+("Synthetic relevant information. "*10) for x in REQUIRED)
+        self.raw="Unrelated guide navigation "+self.chapter+" "+END+" Lean startup business plans and loan details."
+    def test_extract_only_target_chapter(self):
+        from journal_source_scope import scoped_primary_text
+        self.assertEqual(scoped_primary_text(self.url,self.raw),self.chapter.strip())
+    def test_changed_or_missing_boundaries_fail_closed(self):
+        from journal_source_scope import scoped_primary_text
+        for raw in (self.raw.replace(self.start,"Changed"),self.raw.replace(self.end,"Changed"),self.raw+self.start,self.raw.replace(self.required[1],"Changed"),self.end+" "+self.chapter,self.raw.replace(self.start,self.start+" Lean startup business plans ")):
+            with self.subTest(raw_length=len(raw)):
+                with self.assertRaises(ValueError): scoped_primary_text(self.url,raw)
+    def test_other_sources_unchanged(self):
+        from journal_source_scope import scoped_primary_text
+        for url in ("https://www.sba.gov/business-guide/manage-your-business/manage-your-finances","https://developers.google.com/search/docs/fundamentals/creating-helpful-content"):
+            self.assertEqual(scoped_primary_text(url,self.raw),self.raw)
+
+
 if __name__=="__main__": unittest.main()
