@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    # One-time approved article generation and review; two HTTP attempts maximum.
-    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run approved two-request prepared brief article and review pilot 2026-12-31'
+    # Retired: both approved API requests consumed by successful run 52962350891.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
