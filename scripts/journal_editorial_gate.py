@@ -33,6 +33,21 @@ FIELDS = ("title", "persona", "situation", "functional_job", "emotional_job", "s
 def norm(value):
     return re.sub(r"\s+", " ", value).strip()
 
+def same_specific_decision(candidate, prior):
+    """Conservative exact-match backstop; broader semantic overlap still needs review."""
+    import unicodedata
+    def canonical(value):
+        if not isinstance(value, str):
+            return ""
+        return re.sub(r"[\W_]+", "", unicodedata.normalize("NFKC", value).casefold())
+    decision=canonical(candidate.get("decision"))
+    job=canonical(candidate.get("functional_job"))
+    # Do not block merely because both articles say "budget" or "marketing".
+    return ((len(decision)>=12 and decision==canonical(prior.get("decision"))) or
+            (len(job)>=12 and job==canonical(prior.get("functional_job")) and
+             len(decision)>=6 and decision==canonical(prior.get("decision"))))
+
+
 def valid_scores(scores):
     return isinstance(scores, dict) and set(scores) == set(WEIGHTS) and all(type(scores[k]) is int and 0 <= scores[k] <= v for k,v in WEIGHTS.items())
 
@@ -79,6 +94,8 @@ def select_theme(proposal, sources, existing, *, limited=False, review=None, his
             issues.append("Demand evidence quote not verified")
         if any(SequenceMatcher(None, c["title"], a.get("title", "")).ratio() >= .65 for a in existing):
             issues.append("Similar historical title")
+        if any(same_specific_decision(c, a) for a in existing):
+            issues.append("Repeated specific historical decision")
         # A quote match alone proves provenance, not actual reader demand.
         # A separate reviewer must explicitly confirm business scope and evidence.
         matched = [v for v in verdicts if isinstance(v, dict) and type(v.get("index")) is int and v["index"] == index+1]
