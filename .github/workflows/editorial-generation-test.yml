@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    # Retired: both approved API requests consumed by run 52910368332.
-    if: ${{ false }}
+    # One-time approved article generation and review; two HTTP attempts maximum.
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run approved two-request prepared brief article and review pilot 2026-12-31'
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -23,14 +23,17 @@ jobs:
           git fetch --no-tags origin refs/heads/journal-history
           git show FETCH_HEAD:journal-history.json > journal-history.json
           python3 -c 'import json; x=json.load(open("journal-history.json")); assert isinstance(x["generated"],list) and isinstance(x["published"],list) and x["generated"]'
+          git fetch --no-tags origin refs/heads/main
+          git archive FETCH_HEAD column/journal-63c5a7004219/index.html | tar -x
+          test -s column/journal-63c5a7004219/index.html
       - name: Install research dependencies
         run: python3 -m pip install beautifulsoup4
-      - name: Validate editorial theme with two newly approved API requests
+      - name: Generate prepared article and review with two newly approved API requests
         env:
           LAFS_ISOLATED_EDITORIAL_TEST: '1'
-          LAFS_THEME_ONLY_TEST: '1'
+          JOURNAL_PREPARED_BRIEF: content-planning-sales-questions-v1
           JOURNAL_TYPE: stock
-          JOURNAL_TOPIC: Customer research
+          JOURNAL_TOPIC: Content planning
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/run_isolated_editorial_test.py
       - name: Save generation test evidence
