@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    # One-time authorization: shared rubric and score-reason validation; two API attempts total.
-    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run approved rubric and score-reason two-request validation 2026-12-31'
+    # Retired: both approved API requests consumed by run 52910368332.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
