@@ -1,5 +1,6 @@
 from journal_http import fetch_json, request_with_retry, RequestFailure
 from journal_topic_policy import eligible_business_news
+from journal_editorial_context import generated_history_rows, history_fields
 import os
 import json
 import re
@@ -203,7 +204,7 @@ for path in Path("column").rglob("*.html"):
             "content": clean(text)[:5000]
         })
 
-existing.extend({"title": x["title"], "path": "generation-history", "content": x.get("description", "")} for x in ledger["generated"] if x.get("title"))
+existing.extend(generated_history_rows(ledger["generated"]))
 research = {
     "articles": articles,
     "existing_columns": existing
@@ -978,6 +979,7 @@ report = {
     "sources": article.get("sources", []),
     "existing_columns_checked": len(existing),
     "editorial_angle": None if statistics_test else selected_theme["angle"],
+    "editorial_history_fields": {} if statistics_test else history_fields(selected_theme),
     "automatic_checks_passed": passed,
     "revision_count": len(history) - 1,
     "human_review_required": True,
