@@ -1,0 +1,62 @@
+name: Journal schedule and approval audit
+on:
+  push:
+    branches: [editorial-jtbd-review]
+    paths: ['.github/workflows/journal-schedule-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  inventory:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Audit actual default-branch journal triggers and workflow states without generating articles'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Inspect default-branch trigger definitions and registered workflow states
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 -m pip install --quiet pyyaml
+          python3 - <<'PY'
+          import json,os,re,urllib.request
+          from pathlib import Path
+          import yaml
+          repo=os.environ["GITHUB_REPOSITORY"]
+          states={}
+          for page in range(1,21):
+              url=f"https://api.github.com/repos/{repo}/actions/workflows?per_page=100&page={page}"
+              req=urllib.request.Request(url,headers={"Authorization":"Bearer "+os.environ["GH_TOKEN"],"Accept":"application/vnd.github+json","User-Agent":"LaFS-read-only-audit"})
+              with urllib.request.urlopen(req,timeout=25) as response:
+                  workflows=json.load(response)["workflows"]
+              for w in workflows:
+                  states[w["path"]]=w["state"]
+              if len(workflows)<100:break
+          else:raise RuntimeError("workflow inventory incomplete")
+          paths=sorted(Path(".github/workflows").glob("*.yml"))+sorted(Path(".github/workflows").glob("*.yaml"))
+          for p in paths:
+              raw=p.read_text(encoding="utf-8")
+              data=yaml.load(raw,Loader=yaml.BaseLoader)
+              triggers=data.get("on",{})
+              if isinstance(triggers,str):triggers={triggers:None}
+              elif isinstance(triggers,list):triggers=dict.fromkeys(triggers)
+              if not isinstance(triggers,dict):raise ValueError("unrecognized triggers")
+              schedule=triggers.get("schedule") or []
+              relevant=bool(schedule) or bool(re.search(r"journal|column|member|broadcast",p.name,re.I))
+              if not relevant:continue
+              crons=[x.get("cron","") for x in schedule]
+              if any(not re.fullmatch(r"[0-9A-Za-z*/?,#LW -]{1,100}",c) for c in crons):raise ValueError("unexpected cron format")
+              jobs=data.get("jobs") or {}
+              print("AUDIT_WORKFLOW "+json.dumps({
+                  "path":str(p),"state":states.get(str(p),"not registered"),
+                  "events":sorted(triggers),"cron":crons,
+                  "calls_generator":bool(re.search(r"scripts/(generate_column|generate_member_column(?:_v3)?)\.py",raw)),
+                  "calls_release":bool(re.search(r"scripts/(run_member_release|deploy_automatic_pilot|prepare_approved_member_publication)\.py",raw)),
+                  "calls_line":bool(re.search(r"scripts/(run_member_cloud_broadcast|broadcast_member_journal|prepare_member_broadcast_queue)\.py",raw)),
+                  "jobs":sorted(jobs)
+              },ensure_ascii=True),flush=True)
+          print("AUDIT_INVENTORY_COMPLETE",flush=True)
+          PY
