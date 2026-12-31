@@ -24,6 +24,7 @@ concurrency:
 
 jobs:
   generate-column:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -56,11 +57,32 @@ jobs:
       - name: Install research dependencies
         run: python3 -m pip install beautifulsoup4
 
+      - name: Fetch optional Search Console context
+        if: inputs.article_type != 'statistics'
+        env:
+          GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+          GSC_OAUTH_CREDENTIALS_JSON: ${{ secrets.GSC_OAUTH_CREDENTIALS_JSON }}
+        run: |
+          target="$RUNNER_TEMP/journal-search-context.json"
+          rm -f "$target"
+          if [ -z "$GSC_SERVICE_ACCOUNT_JSON" ] && [ -z "$GSC_OAUTH_CREDENTIALS_JSON" ]; then
+            echo "Search context unavailable: read-only credential not configured"
+          elif python3 -m pip install --quiet google-auth requests; then
+            python3 scripts/fetch_journal_search_context.py "$target"
+          else
+            echo "Search context unavailable: dependencies unavailable"
+          fi
+          echo "JOURNAL_SEARCH_CONTEXT=$target" >> "$GITHUB_ENV"
+
       - name: Generate and review LaFS article
         env:
           JOURNAL_TYPE: ${{ inputs.article_type || 'auto' }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/generate_column.py
+
+      - name: Remove temporary search snapshot
+        if: always()
+        run: rm -f "$RUNNER_TEMP/journal-search-context.json"
 
       - name: Save draft and quality report
         if: always()
