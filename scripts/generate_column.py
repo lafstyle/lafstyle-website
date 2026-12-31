@@ -361,7 +361,10 @@ if kind == "flow":
     print("Selected official announcement:", primary["title"], primary["date_iso"])
 if kind == "stock":
     topics = ["Customer research", "Recruitment marketing", "Brand positioning", "Landing page improvement", "Content planning", "Lead nurturing", "Pricing strategy", "Advertising creative", "Customer retention", "Marketing organization", "Digital adoption in Japan"]
-    topic = "Digital adoption in Japan" if statistics_test else (os.getenv("JOURNAL_TOPIC") or choose_topic(topics, ledger))
+    from journal_search_console import fetch_signals, choose_with_signals
+    signals, signal_status = ({}, "not_applicable") if statistics_test or os.getenv("JOURNAL_TOPIC") else fetch_signals(today)
+    research["search_console"] = {"status": signal_status, "topic_scores": signals}
+    topic = "Digital adoption in Japan" if statistics_test else (os.getenv("JOURNAL_TOPIC") or choose_with_signals(topics, ledger, signals))
     if not statistics_test:
         from audit_publication import refresh_sources, normalize_quote
         curated = {
