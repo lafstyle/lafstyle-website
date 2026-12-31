@@ -10,7 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run final approved two-request theme-only validation 2026-12-31'
+    # Retired: all approved requests have been consumed. A fresh explicitly approved test requires a new guard.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
