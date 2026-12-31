@@ -1,7 +1,7 @@
 name: LaFS Journal Candidate Check
 on:
   push:
-    branches: [main, journal-quality-20261228]
+    branches: [main, journal-quality-20261228, editorial-jtbd-review]
     paths: ['column/**', '.github/workflows/journal-candidate-check.yml']
   pull_request:
     branches: [main]
@@ -56,7 +56,7 @@ jobs:
           out=Path('journal-evidence');out.mkdir(exist_ok=True)
           with sync_playwright() as p:
               browser=p.chromium.launch()
-              for width in (390,1280):
+              for width in (320,390,1280):
                   ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block',reduced_motion='reduce')
                   def route(r):
                       u=urlsplit(r.request.url)
@@ -114,14 +114,37 @@ jobs:
                           if slug=='journal-ad-report':
                               page.locator('.checklist input').first.check()
                               expect(page.locator('#count')).to_have_text('1 / 7')
+                              for box in page.locator('.checklist input').all():box.check()
+                              expect(page.locator('#count')).to_have_text('7 / 7')
+                              for box in page.locator('.checklist input').all():box.uncheck()
+                              expect(page.locator('#count')).to_have_text('0 / 7')
                           if slug=='journal-sns-outsourcing':
                               expect(page.locator('#sim-cpl')).to_have_text('20,000円')
                               page.locator('#sim-leads').fill('20')
                               expect(page.locator('#sim-cpl')).to_have_text('10,000円')
+                              expect(page.locator('#sim-orders')).to_have_text('4件')
+                              expect(page.locator('#sim-cpa')).to_have_text('50,000円')
+                              expect(page.locator('#sim-net')).to_have_text('400,000円')
+                              page.locator('#sim-leads').fill('0')
+                              expect(page.locator('#sim-cpl')).to_have_text('算出不可')
+                              expect(page.locator('#sim-cpa')).to_have_text('算出不可')
+                              expect(page.locator('#sim-net')).to_have_text('-200,000円')
+                              page.locator('#sim-rate').fill('101')
+                              expect(page.locator('#sim-cpl')).to_have_text('—')
+                              expect(page.locator('#sim-error')).to_be_visible()
+                              page.locator('#sim-rate').fill('20')
+                              page.locator('#sim-leads').fill('10')
                           if slug=='journal-website-conversion':
                               expect(page.locator('#sim-delta')).to_have_text('+6件')
                               page.locator('#sim-sessions').fill('2000')
                               expect(page.locator('#sim-delta')).to_have_text('+12件')
+                              page.locator('#sim-target').fill('0.6')
+                              expect(page.locator('#sim-delta')).to_have_text('-12件')
+                              page.locator('#sim-target').fill('101')
+                              expect(page.locator('#sim-delta')).to_have_text('—')
+                              expect(page.locator('#sim-error')).to_be_visible()
+                              page.locator('#sim-sessions').fill('1000')
+                              page.locator('#sim-target').fill('1.8')
                       assert not errors,(slug,errors)
                       page.evaluate('window.scrollTo(0,0)')
                       page.screenshot(path=str(out/f'{slug}-{width}.png'),full_page=True)
