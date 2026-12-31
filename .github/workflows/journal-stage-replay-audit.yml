@@ -1,0 +1,99 @@
+name: Read-only journal publication candidate audit
+on:
+  push:
+    branches: [editorial-jtbd-review]
+    paths: ['.github/workflows/journal-stage-replay-audit.yml']
+permissions:
+  contents: read
+  actions: read
+jobs:
+  replay:
+    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - run_id: '50725992059'
+            article_type: stock
+          - run_id: '52174054424'
+            article_type: flow
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Verify original successful generation
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_RUN: ${{ matrix.run_id }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e '.conclusion == "success" and .head_branch == "main" and .path == ".github/workflows/generate-column.yml"'
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-column-review
+          run-id: ${{ matrix.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/review
+      - uses: actions/download-artifact@v5
+        with:
+          name: lafs-journal-preview
+          run-id: ${{ matrix.run_id }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/preview
+      - run: python3 -m pip install beautifulsoup4
+      - name: Replay candidate builder, no AI or publication
+        env:
+          ARTICLE_TYPE: ${{ matrix.article_type }}
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,re,sys
+          import xml.etree.ElementTree as ET
+          from pathlib import Path
+          from bs4 import BeautifulSoup
+          sys.path.insert(0,'scripts')
+          from stage_publication import build
+          root=Path('.').resolve()
+          tmp=Path(os.environ['RUNNER_TEMP'])
+          review=tmp/'review'
+          preview=tmp/'preview'
+          a=json.loads((review/'article.json').read_text())
+          r=json.loads((review/'quality-report.json').read_text())
+          assert r['article_type']==os.environ['ARTICLE_TYPE']
+          assert r['automatic_checks_passed'] is True
+          tracked=('index.html','column/index.html','sitemap.xml','llms.txt')
+          original={n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in tracked}
+          dry=build(root,preview,review,tmp/'candidate-dry')
+          assert dry['candidate_only'] is True and dry['publication_allowed'] is False and dry['approved_candidate'] is False
+          # Inject only synthetic metadata to verify backward-compatible report fields.
+          r['editorial_history_fields']={'decision':'OFFLINE_TEST_ONLY','functional_job':'OFFLINE_TEST_ONLY'}
+          (review/'quality-report.json').write_text(json.dumps(r,ensure_ascii=False))
+          # Simulate the approved rendering path in runner temp only. No actual approval, deploy or write token.
+          simulated=build(root,preview,review,tmp/'candidate-simulated',approved=True)
+          assert simulated['candidate_only'] is True and simulated['publication_allowed'] is False
+          slug=simulated['url'].removeprefix('https://lafstyle.jp/').rstrip('/')
+          assert not (root/slug).exists()
+          allow=set(tracked)
+          assert all(f in allow or re.fullmatch(r'column/journal-[0-9a-f]{12}/(?:index\.html|[\w-]+\.(?:png|jpg|jpeg|webp|svg))',f) for f in simulated['files'])
+          for mode,result,robots in [('candidate-dry',dry,'noindex, nofollow'),('candidate-simulated',simulated,'index, follow')]:
+              base=tmp/mode
+              page=BeautifulSoup((base/slug/'index.html').read_text(),'html.parser')
+              assert len(page.select('h1'))==1 and page.h1.get_text(strip=True)==a['title']
+              assert page.select_one('meta[name=robots]')['content']==robots
+              assert page.select_one('link[rel=canonical]')['href']==result['url']
+              assert (base/slug/'cover.png').is_file()
+              assert len([str(t) for t in page.find_all('script') if 'googletagmanager.com/gtag/js' in t.get('src','') or "gtag('config'" in t.get_text() or 'clarity.ms/tag/' in t.get_text()])==(3 if mode=='candidate-simulated' else 0)
+              listing=BeautifulSoup((base/'column/index.html').read_text(),'html.parser')
+              assert any(x.get('href','').rstrip('/').endswith(slug.split('/')[-1]) for x in listing.find_all('a',href=True))
+              home=BeautifulSoup((base/'index.html').read_text(),'html.parser')
+              old=BeautifulSoup((root/'index.html').read_text(),'html.parser')
+              assert [str(t) for t in old.find_all('style')]==[str(t) for t in home.find_all('style')]
+              assert str(old.select_one('#insights .m88-side'))==str(home.select_one('#insights .m88-side'))
+              assert home.select_one('#insights .m88-feature')['href'].rstrip('/')==slug
+              xml=ET.parse(base/'sitemap.xml')
+              assert sum(x.text==result['url'] for x in xml.iter() if x.tag.endswith('}loc') or x.tag=='loc')==1
+              assert result['url'] in (base/'llms.txt').read_text()
+          assert original=={n:hashlib.sha256((root/n).read_bytes()).hexdigest() for n in tracked}
+          print('AUDIT_STAGE_REPLAY_PASS',os.environ['ARTICLE_TYPE'],'old_artifact=true optional_metadata=true preview=true simulated_approved=true source_unchanged=true ai_calls=0 deployment=false')
+          PY
+          git diff --exit-code
