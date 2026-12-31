@@ -41,17 +41,28 @@ def scores(current, previous):
             for t,n in a.items() if n >= 20}
 
 def fetch_report(today=None):
-    """Application default credentials; read-only, finalized 28-day windows."""
+    """OAuth user credentials; read-only, finalized 28-day windows."""
     import os
     if os.getenv("LAFS_GSC_ENABLED") != "YES":
         return {}, [], "disabled"
     try:
-        import google.auth
+        import json
+        from google.oauth2.credentials import Credentials
         from google.auth.transport.requests import AuthorizedSession
         site = os.getenv("LAFS_GSC_PROPERTY", "sc-domain:lafstyle.jp")
         if site not in ("sc-domain:lafstyle.jp", "https://lafstyle.jp/"):
             return {}, [], "invalid_property"
-        credentials, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/webmasters.readonly"])
+        scope = "https://www.googleapis.com/auth/webmasters.readonly"
+        info = json.loads(os.environ["LAFS_GSC_OAUTH_JSON"])
+        if info.get("token_uri") != "https://oauth2.googleapis.com/token":
+            return {}, [], "invalid_credentials"
+        if not all(info.get(k) for k in ("refresh_token", "client_id", "client_secret")):
+            return {}, [], "invalid_credentials"
+        if info.get("scopes") != [scope]:
+            return {}, [], "invalid_credentials"
+        credentials = Credentials.from_authorized_user_info(info, scopes=[scope])
+        from google.auth.transport.requests import Request
+        credentials.refresh(Request())
         from urllib.parse import quote
         endpoint = "https://searchconsole.googleapis.com/webmasters/v3/sites/" + quote(site, safe="") + "/searchAnalytics/query"
         end = (today or date.today()) - timedelta(days=4)
