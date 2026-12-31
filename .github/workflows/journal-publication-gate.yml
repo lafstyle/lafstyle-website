@@ -42,10 +42,11 @@ jobs:
       - name: Fetch optional Search Console context
         env:
           GSC_SERVICE_ACCOUNT_JSON: ${{ secrets.GSC_SERVICE_ACCOUNT_JSON }}
+          GSC_OAUTH_CREDENTIALS_JSON: ${{ secrets.GSC_OAUTH_CREDENTIALS_JSON }}
         run: |
           target="$RUNNER_TEMP/journal-search-context.json"
           rm -f "$target"
-          if [ -z "$GSC_SERVICE_ACCOUNT_JSON" ]; then
+          if [ -z "$GSC_SERVICE_ACCOUNT_JSON" ] && [ -z "$GSC_OAUTH_CREDENTIALS_JSON" ]; then
             echo "Search context unavailable: read-only credential not configured"
           elif python3 -m pip install --quiet google-auth requests; then
             python3 scripts/fetch_journal_search_context.py "$target"
