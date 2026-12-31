@@ -2,6 +2,7 @@ import json, os, subprocess, tempfile
 from pathlib import Path
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
+from journal_editorial_context import history_fields
 
 BRANCH = 'journal-history'
 FILE = Path('journal-history.json')
@@ -61,7 +62,7 @@ def record():
     run = os.environ['GITHUB_RUN_ID']
     if any(x.get('run_id') == run for x in data['generated']):
         return
-    data['generated'].append({'run_id':run,'date':datetime.now(timezone.utc).isoformat(),'title':article['title'],'description':article['description'],'article_type':report['article_type'],'stock_topic':report.get('stock_topic'),'announcement_url':(report.get('selected_announcement') or {}).get('url'),'photo_source':media.get('photo_source'),'editorial_angle':report.get('editorial_angle')})
+    data['generated'].append({'run_id':run,'date':datetime.now(timezone.utc).isoformat(),'title':article['title'],'description':article['description'],'article_type':report['article_type'],'stock_topic':report.get('stock_topic'),'announcement_url':(report.get('selected_announcement') or {}).get('url'),'photo_source':media.get('photo_source'),'editorial_angle':report.get('editorial_angle'),**history_fields(report.get('editorial_history_fields'))})
     FILE.write_text(json.dumps(data, ensure_ascii=False, indent=2)+'\n')
     save_history('Record reviewed draft')
     print('Generation history saved; no article published')
