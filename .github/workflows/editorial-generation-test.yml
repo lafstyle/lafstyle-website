@@ -10,8 +10,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   generate:
-    # One-time authorization: two API attempts total; no reruns, no production changes.
-    if: github.repository == 'lafstyle/lafstyle-website' && github.ref == 'refs/heads/editorial-jtbd-review' && github.run_attempt == 1 && github.event.head_commit.message == 'Run newly approved two-request theme validation 2026-12-31 1201 JST'
+    # Retired: both newly approved API requests were consumed by run 52891268390.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
