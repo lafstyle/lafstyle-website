@@ -1,0 +1,85 @@
+name: SEO Link Validation
+on:
+  push:
+    branches: [feature/seo-internal-links]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Validate pages and links with external requests blocked
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit,unquote
+          from playwright.sync_api import sync_playwright
+          import json
+          root=Path.cwd()
+          base='https://lafstyle.jp'
+          out=Path('seo-evidence');out.mkdir()
+          paths=sorted(p for p in root.rglob('index.html') if '.git' not in p.parts)
+          assert len(paths)==26
+          changed=['column/','column/journal-63c5a7004219/','column/journal-901ba235f855/','column/journal-c33e6f436907/','works/']+['services/'+s+'/' for s in ('strategy','sns','advertising','recruitment','web-line','training')]
+          results=[]
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(args=['--enable-unsafe-swiftshader'])
+              for width in (390,1280):
+                  ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block',reduced_motion='reduce')
+                  def route(r):
+                      u=urlsplit(r.request.url)
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):return r.abort()
+                      p=(root/unquote(u.path).lstrip('/')).resolve()
+                      if not p.is_relative_to(root):return r.abort()
+                      if p.is_dir():p=p/'index.html'
+                      if p.is_file():return r.fulfill(path=str(p))
+                      return r.fulfill(status=404,body='Not found')
+                  ctx.route('**/*',route)
+                  page=ctx.new_page()
+                  errors=[]
+                  page.on('pageerror',lambda e:errors.append(str(e)))
+                  for p in paths:
+                      errors.clear()
+                      rel=str(p.relative_to(root)).removesuffix('index.html')
+                      url=base+'/'+rel
+                      response=page.goto(url,wait_until='load',timeout=45000)
+                      assert response.ok,url
+                      assert page.locator('h1').count()==1,url
+                      assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth+1'),url
+                      assert not errors,(url,errors)
+                      if rel in changed:
+                          page.screenshot(path=str(out/(rel.rstrip('/').replace('/','-')+'-'+str(width)+'.png')),full_page=True,animations='disabled',timeout=45000)
+                      selectors={'column/':'.journal-service-links a','works/':'.w78-service-links a','column/journal-63c5a7004219/':'article a[href*="services/"]','column/journal-901ba235f855/':'[data-seo-related] a','column/journal-c33e6f436907/':'[data-seo-related] a'}
+                      if rel in selectors:
+                          links=page.locator(selectors[rel])
+                          expected={'column/':6,'works/':21,'column/journal-63c5a7004219/':2,'column/journal-901ba235f855/':2,'column/journal-c33e6f436907/':1}[rel]
+                          assert links.count()==expected,(rel,links.count())
+                          if rel=='works/':assert page.locator('.w78-item:has(.w78-service-links)').count()==18
+                          for i in range(expected):
+                              a=page.locator(selectors[rel]).nth(i)
+                              dest=a.evaluate('a=>a.href')
+                              a.scroll_into_view_if_needed()
+                              assert a.is_visible(),(rel,i)
+                              with page.expect_navigation(wait_until='domcontentloaded') as nav:a.click()
+                              assert nav.value.ok and page.url==dest,(rel,dest,page.url)
+                              page.goto(url,wait_until='load')
+                      results.append({'page':rel or '/','width':width,'status':'PASS'})
+                      print('PASS',width,rel or '/',flush=True)
+                  ctx.close()
+              browser.close()
+          (out/'results.json').write_text(json.dumps(results,indent=2))
+          assert len(results)==52
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: seo-link-browser-evidence
+          path: seo-evidence/
+          retention-days: 7
