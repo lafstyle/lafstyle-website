@@ -46,6 +46,55 @@ jobs:
                           assert page.locator('link[rel=canonical]').get_attribute('href')==base+path
                           assert page.locator('.service-journal a').count()>0,path
                       print('PASS production',width,path,flush=True)
+                  targets={'/column/':'.journal-service-links a','/works/':'.w78-service-links a','/column/journal-63c5a7004219/':'article a[href*="services/"]','/column/journal-901ba235f855/':'[data-seo-related] a','/column/journal-c33e6f436907/':'[data-seo-related] a'}
+                  for slug in ('strategy','sns','advertising','recruitment','web-line','training'):
+                      targets['/services/'+slug+'/']='.service-journal a'
+                  for path, selector in targets.items():
+                      page.goto(base+path,wait_until='load')
+                      links=page.locator(selector)
+                      count=links.count()
+                      assert count>0,(path,selector)
+                      for i in range(count):
+                          a=page.locator(selector).nth(i)
+                          dest=a.evaluate('a=>a.href')
+                          assert urlsplit(dest).netloc=='lafstyle.jp',dest
+                          a.scroll_into_view_if_needed()
+                          with page.expect_navigation(wait_until='domcontentloaded') as nav:
+                              a.click()
+                          assert nav.value and nav.value.ok,(path,dest)
+                          assert page.url==dest,(page.url,dest)
+                          page.goto(base+path,wait_until='load')
+                      print('PASS production link clicks',width,path,count,flush=True)
+                  ctx.close()
+              browser.close()
+              root=Path.cwd()
+              browser=p.chromium.launch()
+              for width in (390,1280):
+                  ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block')
+                  def local(route):
+                      u=urlsplit(route.request.url)
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or route.request.method not in ('GET','HEAD'):
+                          return route.abort()
+                      file=(root/u.path.lstrip('/')).resolve()
+                      if not file.is_relative_to(root):return route.abort()
+                      if file.is_dir():file=file/'index.html'
+                      if file.is_file():return route.fulfill(path=str(file))
+                      return route.fulfill(status=404,body='Not found')
+                  ctx.route('**/*',local)
+                  page=ctx.new_page()
+                  for slug in ('strategy','sns','advertising','recruitment','web-line','training'):
+                      page.goto(base+'/services/'+slug+'/',wait_until='load')
+                      page.evaluate("window.__events=[];window.gtag=(...args)=>window.__events.push(args);document.addEventListener('click',e=>e.preventDefault())")
+                      for destination,event in (('#contact','consultation_click'),('diagnosis/','diagnosis_click'),('booking/','booking_click')):
+                          link=page.locator('a[href$="'+destination+'"]:visible').first
+                          if not link.count():
+                              assert event!='consultation_click',slug
+                              continue
+                          page.evaluate('window.__events=[]')
+                          link.click()
+                          events=page.evaluate('window.__events')
+                          assert events==[['event',event,{'service_slug':slug}]],(slug,event,events)
+                          print('PASS service event',width,slug,event,flush=True)
                   ctx.close()
               browser.close()
           PY
