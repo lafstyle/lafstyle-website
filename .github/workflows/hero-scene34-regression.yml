@@ -1,0 +1,90 @@
+name: Hero Scene 3 to 4 Regression
+on:
+  push:
+    branches: [fix/hero-scene-34]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  playback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, mobile]
+        renderer: [worker, main-webgl, canvas2d]
+    env:
+      PROFILE: ${{ matrix.profile }}
+      RENDERER: ${{ matrix.renderer }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          node --check assets/v116/hero-v132.js
+          node --check assets/v116/hero-worker-v132.js
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Record actual autoplay across the entire transition
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import os,json,time
+          from playwright.sync_api import sync_playwright
+          profile=os.environ['PROFILE'];mode=os.environ['RENDERER']
+          mobile=profile=='mobile'
+          w,h=(390,844) if mobile else (1280,900)
+          out=Path('scene34-evidence');out.mkdir()
+          files={p:Path(p[1:]).read_bytes() for p in ['/index.html','/assets/v116/hero-v132.js','/assets/v116/hero-worker-v132.js']}
+          with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+            ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,is_mobile=mobile,has_touch=mobile,service_workers='block',record_video_dir=str(out),record_video_size={'width':w,'height':h})
+            def route(r):
+              u=urlsplit(r.request.url)
+              if u.hostname!='lafstyle.jp' or r.request.method not in ['GET','HEAD']:return r.abort()
+              path='/index.html' if u.path=='/' else u.path
+              if path in files:return r.fulfill(status=200,content_type='text/html; charset=utf-8' if path.endswith('.html') else 'application/javascript',body=files[path])
+              return r.continue_()
+            ctx.route('**/*',route)
+            if mode!='worker':ctx.add_init_script("Object.defineProperty(window,'Worker',{value:undefined,configurable:true})")
+            if mode=='canvas2d':ctx.add_init_script("""for(const C of [HTMLCanvasElement,OffscreenCanvas]){const get=C.prototype.getContext;C.prototype.getContext=function(t,...args){return ['webgl','webgl2','experimental-webgl'].includes(t)?null:get.call(this,t,...args);}}""")
+            page=ctx.new_page();errors=[];warnings=[]
+            page.on('pageerror',lambda e:errors.append(str(e)))
+            page.on('console',lambda m:warnings.append(m.text) if 'Hero render fallback' in m.text else None)
+            page.goto('https://lafstyle.jp/?t=28',wait_until='load',timeout=60000)
+            page.wait_for_function("typeof presentedTime!=='undefined' && presentedTime===28 && !workerBusy",timeout=30000)
+            if mode=='worker':page.wait_for_function("workerReady && !workerBusy",timeout=30000)
+            page.evaluate("""() => {
+              window.trace=[];const original=presentFrame;
+              presentFrame=function(v,t){original(v,t);const c=document.querySelector('canvas'),x=c.getContext('2d'),d=x.getImageData(0,0,c.width,c.height).data;let count=0,hash=0;for(let i=0;i<d.length;i+=256){if(d[i+3])count++;hash=(Math.imul(hash,31)+d[i]+d[i+1]*3+d[i+2]*7+d[i+3]*13)|0;}window.trace.push({t,v,wall:performance.now(),scene:activeScene,alpha:Number(document.querySelector('.copy').style.getPropertyValue('--lafs-copy-alpha')),pixels:count,hash,worker:workerReady,bg:Number(document.querySelector('.bg3').style.opacity)});};
+            }""")
+            page.screenshot(path=str(out/'start.png'))
+            page.evaluate("togglePlayback()")
+            for t in [30,32,34,36,37.2,38,40,42,44]:
+              page.wait_for_function("t=>presentedTime>=t",arg=t,timeout=90000)
+              page.locator('.hero').screenshot(path=str(out/f'frame-{t}.png'),timeout=30000)
+            page.evaluate("togglePlayback()")
+            trace=page.evaluate("window.trace")
+            (out/'trace.json').write_text(json.dumps(trace,indent=2))
+            assert not errors and not warnings,(errors,warnings)
+            rows=[r for r in trace if 30<=r['t']<=41.8]
+            assert len(rows)>=55,len(rows)
+            assert max(b['t']-a['t'] for a,b in zip(rows,rows[1:]))<=.185
+            assert all(r['pixels']>100 for r in rows)
+            assert all(r['scene']==(2 if r['v']<30 else 3) for r in rows)
+            assert all(r['worker'] for r in rows) if mode=='worker' else not any(r['worker'] for r in rows)
+            assert len({r['hash'] for r in rows})>=len(rows)*.75
+            assert any(r['scene']==3 and r['alpha']<.2 for r in rows)
+            assert max(b['wall']-a['wall'] for a,b in zip(rows,rows[1:]))<1500
+            assert page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1')
+            print('PASS',profile,mode,'frames',len(rows),'max wall gap',max(b['wall']-a['wall'] for a,b in zip(rows,rows[1:])),flush=True)
+            ctx.close();browser.close()
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: scene34-${{ matrix.profile }}-${{ matrix.renderer }}
+          path: scene34-evidence/
+          retention-days: 14
