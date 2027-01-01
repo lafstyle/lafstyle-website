@@ -19,7 +19,7 @@
 ## SEO measurement
 - GA4 custom event parameter service_slug; six slugs strategy, sns, advertising, recruitment, web-line, training. Existing consultation_click, diagnosis_click, booking_click are intent events, not completed conversions.
 - Search Console: page, clicks, impressions, CTR, average position. GA4: organic landing sessions, events by service, verified completions separately. Compare complete 28-day windows, do not average CTR or positions across rows unweighted; missing data is not a proven zero. Exclude incomplete dates and avoid duplicate attribution.
-- Baseline 2026-12-17 to 2026-12-30: service page impressions 1, clicks 0; SNS only; GA4 organic service landing query returned no rows. Recheck via connected sources rather than treating baseline as current.
+- Historical analytics baseline must remain in private reporting tools; never put traffic metrics or queries in this public repository.
 - GA4 registration reported by owner; verify the custom dimension and actual received event after deployment. Automated local event capture is not GA4 receipt.
 - Automated extraction, scheduled aggregation, conversion reconciliation and Clarity integration require separate implementation and permission verification.
 

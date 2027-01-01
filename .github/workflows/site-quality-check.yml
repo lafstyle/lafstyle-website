@@ -2,10 +2,10 @@ name: LaFS Site Quality Check
 on:
   push:
     branches: [main, site-quality-20261228, acquisition-pages-20261228]
-    paths: ['index.html', 'services/**', 'partners/**', 'sitemap.xml', 'llms.txt', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
+    paths: ['index.html', 'services/**', 'partners/**', 'sitemap.xml', 'llms.txt', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/**', 'assets/**', '**/*.js', '**/*.css', 'robots.txt', '.github/workflows/site-quality-check.yml']
   pull_request:
     branches: [main]
-    paths: ['index.html', 'services/**', 'partners/**', 'sitemap.xml', 'llms.txt', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/members/**', '.github/workflows/site-quality-check.yml']
+    paths: ['index.html', 'services/**', 'partners/**', 'sitemap.xml', 'llms.txt', 'works/**', 'diagnosis/**', 'booking/**', 'privacy/**', 'column/**', 'assets/**', '**/*.js', '**/*.css', 'robots.txt', '.github/workflows/site-quality-check.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -22,8 +22,10 @@ jobs:
           python3 -m pip install playwright
           python3 -m playwright install --with-deps chromium
       - name: Test checked-out website with external traffic blocked
+        shell: bash
         run: |
-          python3 - <<'PY'
+          set -o pipefail
+          python3 - <<'PY' | tee "$RUNNER_TEMP/lafs-site-check.log"
           from pathlib import Path
           from urllib.parse import urlsplit
           from playwright.sync_api import sync_playwright, expect
@@ -456,6 +458,23 @@ jobs:
                   print('PASS works case-study navigation', width, 'six filters, five descriptions and metrics, expand/collapse, deep links, local CTA events and navigation', flush=True)
                   context.close()
               browser.close()
+          PY
+      - name: Summarize existing regression results
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          log=Path(os.environ['RUNNER_TEMP'])/'lafs-site-check.log'
+          lines=log.read_text(errors='replace').splitlines() if log.exists() else []
+          passed=[s for s in lines if s.startswith('PASS ')]
+          summary=['## Site regression','- Status: '+os.environ['JOB_STATUS'],'- Commit: '+os.environ['GITHUB_SHA'],'- Completed PASS groups: '+str(len(passed)),'- External integrations are mocked or blocked.']
+          summary.extend('- '+s for s in passed)
+          if os.environ['JOB_STATUS']!='success':
+              summary.append('- Open the failed test step for its assertion and traceback; incomplete groups are not passed.')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write('\n'.join(summary)+'\n')
           PY
       - name: Save screenshots
         if: always()
