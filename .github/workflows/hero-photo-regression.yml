@@ -1,0 +1,80 @@
+name: Hero Photo Surface Regression
+on:
+  push:
+    branches: [fix/hero-photo-surface]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, mobile]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          node --check assets/v116/hero-v132.js
+          node --check assets/v116/hero-worker-v132.js
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Capture original and corrected spiral at matching animation times
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from urllib.request import urlopen
+          import os,json
+          from playwright.sync_api import sync_playwright,expect
+          base='https://lafstyle.jp'
+          paths=['/assets/v116/hero-v132.js','/assets/v116/hero-worker-v132.js']
+          old={p:urlopen('https://raw.githubusercontent.com/lafstyle/lafstyle-website/8040ae3c54ddcd643e305dd5d76feb8cca0bc716'+p,timeout=30).read() for p in paths}
+          new={p:Path(p[1:]).read_bytes() for p in paths}
+          mobile=os.environ['PROFILE']=='mobile'
+          out=Path('hero-photo-evidence');out.mkdir()
+          report=[]
+          with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+            for mode in ['worker','main-webgl','canvas2d']:
+              for version,files in [('before',old),('after',new)]:
+                ctx=browser.new_context(viewport={'width':390 if mobile else 1280,'height':844 if mobile else 900},device_scale_factor=2 if mobile else 1,is_mobile=mobile,has_touch=mobile,service_workers='block')
+                def route(r):
+                  u=urlsplit(r.request.url)
+                  if u.hostname!='lafstyle.jp' or r.request.method not in ['GET','HEAD']:return r.abort()
+                  if u.path in files:return r.fulfill(status=200,content_type='application/javascript',body=files[u.path])
+                  return r.continue_()
+                ctx.route('**/*',route)
+                if mode!='worker':ctx.add_init_script("Object.defineProperty(window,'Worker',{value:undefined,configurable:true})")
+                if mode=='canvas2d':ctx.add_init_script("""for(const C of [HTMLCanvasElement,OffscreenCanvas]){const get=C.prototype.getContext;C.prototype.getContext=function(t,...args){return t==='webgl'||t==='webgl2'||t==='experimental-webgl'?null:get.call(this,t,...args);}}""")
+                page=ctx.new_page();errors=[]
+                page.on('pageerror',lambda e:errors.append(str(e)))
+                page.goto(base+'/?t=0',wait_until='load',timeout=60000)
+                page.wait_for_function("typeof lastDraw !== 'undefined' && lastDraw===0",timeout=30000)
+                if mode=='worker':page.wait_for_function("workerReady && !workerBusy",timeout=30000)
+                for seconds in [0,2.4,4.5,57.5]:
+                  page.evaluate("""v=>{const el=document.querySelector('.controls input[type=range]');el.value=String(v*100);el.dispatchEvent(new Event('input',{bubbles:true}));lastDraw=-1;}""",seconds)
+                  page.wait_for_function("v=>Math.abs(lastDraw-v)<.01&&!workerBusy",arg=seconds,timeout=30000)
+                  if mode=='worker':assert page.evaluate('workerReady')
+                  assert page.evaluate("getComputedStyle(document.querySelector('canvas')).visibility==='visible'")
+                  pixels=page.evaluate("""()=>{const c=document.querySelector('canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let count=0;for(let i=3;i<d.length;i+=64)if(d[i]>0)count++;return count}""")
+                  assert pixels>100,(mode,version,seconds,pixels)
+                  assert page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1')
+                  page.locator('.hero').screenshot(path=str(out/f'{mode}-{version}-{seconds}.png'),timeout=30000)
+                  report.append(dict(mode=mode,version=version,time=seconds,pixels=pixels,errors=errors[:]))
+                assert not errors,errors
+                ctx.close()
+            browser.close()
+          (out/'results.json').write_text(json.dumps(report,indent=2))
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: hero-photo-${{ matrix.profile }}
+          path: hero-photo-evidence/
+          retention-days: 14
