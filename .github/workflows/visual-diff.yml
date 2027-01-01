@@ -1,0 +1,71 @@
+name: LaFS visual differences
+on:
+  pull_request:
+    branches: [main]
+    paths: ['**/*.html', 'assets/**', '**/*.css', '**/*.js', 'scripts/visual_diff.py', '.github/workflows/visual-diff.yml']
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+          path: candidate
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+      - run: |
+          python3 -m pip install playwright pillow
+          python3 -m playwright install --with-deps chromium
+          python3 candidate/scripts/visual_diff.py --self-test
+      - name: Capture public pages in identical isolated browser
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit, unquote
+          from playwright.sync_api import sync_playwright
+          roots=[Path('baseline').resolve(),Path('candidate').resolve()]
+          paths=sorted({p.relative_to(root).as_posix() for root in roots for p in root.rglob('index.html') if '.git' not in p.parts and p.relative_to(root).parts[0] not in ('scripts','docs','.github')})
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch()
+              for root,label in zip(roots,('before','after')):
+                  out=Path(label);out.mkdir()
+                  for width in (390,1280):
+                      ctx=browser.new_context(viewport={'width':width,'height':900},device_scale_factor=1,reduced_motion='reduce',service_workers='block',timezone_id='Asia/Tokyo')
+                      def route(r):
+                          u=urlsplit(r.request.url)
+                          if u.scheme!='https' or u.netloc!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):return r.abort()
+                          p=(root/unquote(u.path).lstrip('/')).resolve()
+                          if not p.is_relative_to(root):return r.abort()
+                          if p.is_dir():p=p/'index.html'
+                          if p.is_file():return r.fulfill(path=str(p))
+                          return r.fulfill(status=404,body='Not found')
+                      ctx.route('**/*',route)
+                      page=ctx.new_page()
+                      for path in paths:
+                          if not (root/path).is_file():continue
+                          res=page.goto('https://lafstyle.jp/'+path.removesuffix('index.html'),wait_until='load',timeout=30000)
+                          assert res and res.ok,path
+                          page.evaluate('document.fonts.ready')
+                          page.screenshot(path=str(out/(path.replace('/','-')+'-'+str(width)+'.png')),full_page=True,animations='disabled',timeout=30000)
+                      ctx.close()
+              browser.close()
+          PY
+      - name: Compare and summarize
+        run: |
+          python3 candidate/scripts/visual_diff.py --before before --after after --output differences | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-difference-evidence
+          path: |
+            differences/
+            before/
+            after/
+          retention-days: 7
