@@ -1,0 +1,65 @@
+name: Stage Verified V60 Fusion Assets
+on:
+  push:
+    branches: [fix/hero-v60-restore]
+    paths: ['.github/workflows/hero-v60-stage.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+jobs:
+  stage:
+    if: github.ref == 'refs/heads/fix/hero-v60-restore'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: fix/hero-v60-restore
+          fetch-depth: 0
+      - name: Download only successful pinned render
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: '53070821662'
+          EXPECTED_SHA: '2a0912295b34f7e9d378f54f8d81bf0898d09084'
+        run: |
+          set -eu
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq .head_sha)" = "$EXPECTED_SHA"
+          git diff --quiet "$EXPECTED_SHA" HEAD -- index.html assets/v116/hero-v132.js assets/v116/hero-worker-v132.js .github/workflows/hero-v60-render.yml
+          for i in $(seq 1 120); do
+            result=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" --jq '.conclusion // "pending"')
+            [ "$result" = "pending" ] || break
+            sleep 10
+          done
+          test "$result" = success
+          gh run download "$RUN_ID" --name approved-v60-assets-and-playback --dir "$RUNNER_TEMP/verified-render"
+      - name: Validate and stage generated image files only
+        run: |
+          python3 -m pip install pillow
+          python3 - <<'PY'
+          import os,json,shutil
+          from pathlib import Path
+          from PIL import Image
+          source=Path(os.environ['RUNNER_TEMP'])/'verified-render'/'assets/v116/v60-morph'
+          target=Path('assets/v116/v60-morph')
+          manifest=json.loads((source/'manifest.json').read_text())
+          assert manifest['fps']==24 and manifest['frames']==216
+          assert len(list(source.glob('sheet-*.webp')))==18
+          target.mkdir(parents=True,exist_ok=True)
+          for n in range(18):
+              name=f'sheet-{n:02d}.webp'
+              p=source/name
+              with Image.open(p) as im:
+                  assert im.format=='WEBP' and im.size==(2472,1856)
+                  im.verify()
+              shutil.copyfile(p,target/name)
+          shutil.copyfile(source/'manifest.json',target/'manifest.json')
+          print('Verified 18 sheets, 216 frames; bytes:',sum(p.stat().st_size for p in target.iterdir()))
+          PY
+          git add -- assets/v116/v60-morph/
+          git diff --cached --stat
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Stage tested Ver.60 fusion frame sheets'
+          git push origin HEAD:refs/heads/fix/hero-v60-restore
