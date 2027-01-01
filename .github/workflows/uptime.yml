@@ -1,0 +1,45 @@
+name: LaFS lightweight uptime
+on:
+  push:
+    branches: [feature/independent-operations]
+    paths: ['.github/workflows/uptime.yml']
+  schedule:
+    - cron: '23 22 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: lafs-uptime
+  cancel-in-progress: false
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check public endpoints without side effects
+        run: |
+          python3 - <<'PY'
+          import os, urllib.request, xml.etree.ElementTree as ET
+          from urllib.parse import urlsplit
+          from datetime import datetime, timezone
+          base='https://lafstyle.jp'
+          paths=['/','/works/','/column/','/diagnosis/','/booking/','/partners/','/robots.txt','/sitemap.xml','/llms.txt']+['/services/'+s+'/' for s in ('strategy','sns','advertising','recruitment','web-line','training')]
+          errors=[]; results=[]
+          for path in paths:
+              try:
+                  req=urllib.request.Request(base+path,headers={'User-Agent':'LaFS-uptime/1.0'})
+                  with urllib.request.urlopen(req,timeout=12) as r:
+                      body=r.read(2000000)
+                      if r.status!=200 or urlsplit(r.url).hostname!='lafstyle.jp' or not body: raise ValueError('Unexpected status, destination, or empty response')
+                      if path=='/sitemap.xml':
+                          root=ET.fromstring(body)
+                          urls=[e.text for e in root.findall('.//{http://www.sitemaps.org/schemas/sitemap/0.9}loc')]
+                          if not all(base+p in urls for p in paths if p.endswith('/') and p not in ('/diagnosis/','/booking/')): raise ValueError('Expected public URL missing from sitemap')
+                      results.append(f'PASS {path}')
+              except Exception as e:
+                  errors.append(path);results.append(f'FAIL {path}: {type(e).__name__}: {e}')
+          report='## LaFS public endpoint check\n\n'+datetime.now(timezone.utc).isoformat()+'\n\n'+'\n'.join('- '+x for x in results)+f'\n\nPassed: {len(paths)-len(errors)}/{len(paths)}. GET only; no submissions or external integration checks.\n'
+          print(report)
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f:f.write(report)
+          if errors: raise SystemExit(1)
+          PY

@@ -1,10 +1,22 @@
 name: Production SEO smoke
 on:
   push:
-    branches: [feature/service-seo-measurement]
+    branches: [main, feature/independent-operations]
+    paths:
+      - '**/*.html'
+      - '**/*.js'
+      - '**/*.css'
+      - 'sitemap.xml'
+      - 'robots.txt'
+      - '.github/workflows/production-seo-smoke.yml'
+  schedule:
+    - cron: '17 22 * * 1'
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: production-seo-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   browser:
     runs-on: ubuntu-latest
@@ -98,6 +110,17 @@ jobs:
                   ctx.close()
               browser.close()
           PY
+      - name: Summarize run
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        run: |
+          echo "## Production SEO smoke" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Status: $JOB_STATUS" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Captures: $(find production-evidence -name '*.png' 2>/dev/null | wc -l)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- External requests blocked; no live submissions or GA4 delivery tested." >> "$GITHUB_STEP_SUMMARY"
+          echo "- On failure inspect the failing assertion and page URL in the job log." >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
