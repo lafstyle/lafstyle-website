@@ -42,6 +42,7 @@ jobs:
               new=p.read_text()
               restored=re.sub(r' data-lafs-reading="[^"]+"','',new,count=1)
               restored=re.sub(r'<link rel="stylesheet" href="(?:\.\./)*assets/mobile-reading-v1\.css">','',restored,count=1)
+              restored=restored.replace('<script defer src="./assets/mobile-reading-wrap.js?v=1"></script>','',1)
               assert old==restored, f'Unrelated HTML changes: {p}'
           out=Path('site-reading-evidence');out.mkdir()
           class Quiet(SimpleHTTPRequestHandler):

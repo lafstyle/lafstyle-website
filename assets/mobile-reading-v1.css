@@ -103,3 +103,17 @@
  html[data-lafs-reading="works"] .w78-item{grid-template-columns:minmax(0,1fr)}
  html[data-lafs-reading="works"] .w78-item details{grid-column:1/-1}
 }
+
+/* Japanese reading rhythm: prefer phrase boundaries, not isolated final characters. */
+@media screen and (max-width:760px){
+ html[data-lafs-reading] :is(h1,h2,h3,h4,summary,button,.btn,.lafs-ui-button,.lafs-contact-cta){text-wrap:balance;line-break:strict}
+ html[data-lafs-reading] :is(p,li,figcaption,label){text-wrap:pretty;line-break:strict}
+ @supports (word-break:auto-phrase){
+  html[data-lafs-reading] :is(h1,h2,h3,h4,p,li,summary,figcaption,button,.btn,.lafs-ui-button,.lafs-contact-cta){word-break:auto-phrase;overflow-wrap:break-word}
+ }
+ html[data-lafs-reading="home"] #top .hero .copy :is(h1,h2,p){text-wrap:wrap;word-break:normal;overflow-wrap:normal;white-space:normal}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-phrase{display:inline-block;white-space:nowrap;word-break:normal;overflow-wrap:normal;max-width:100%}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-cta-label{display:block;min-width:0;max-width:100%;text-align:center;white-space:normal;word-break:normal;overflow-wrap:normal;line-height:inherit}
+ html[data-lafs-reading="home"] #top .hero .copy .metric small{word-break:normal;overflow-wrap:normal;white-space:normal}
+ html[data-lafs-reading="home"] #top .hero .copy .cta{min-width:0;max-width:100%;text-wrap:wrap}
+}
