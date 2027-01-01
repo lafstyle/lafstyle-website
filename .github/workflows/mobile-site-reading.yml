@@ -77,13 +77,18 @@ jobs:
                       # Open a local disclosure, without sending forms or contacting external services.
                       details=page.locator('details:not([open]) summary:visible').first
                       if details.count():
-                          details.click(timeout=3000)
-                          stats['disclosure_open']=details.evaluate("e=>e.parentElement.open")
+                          element=details.element_handle()
+                          element.click(timeout=3000)
+                          stats['disclosure_open']=element.evaluate("e=>e.parentElement.open")
+                          element.click(timeout=3000)
+                          stats['disclosure_open']=stats['disclosure_open'] and not element.evaluate("e=>e.parentElement.open")
                       if name=='home' and width<761:
                           menu=page.locator('.site-menu')
                           menu.click(timeout=3000);stats['menu_open']=menu.get_attribute('aria-expanded')=='true';menu.click(timeout=3000)
                           trigger=page.locator('.s76-trigger').first
-                          trigger.click(timeout=3000);stats['service_open']=trigger.get_attribute('aria-expanded')=='true'
+                          initial=trigger.get_attribute('aria-expanded')
+                          trigger.click(timeout=3000);changed=trigger.get_attribute('aria-expanded')
+                          trigger.click(timeout=3000);stats['service_open']=changed!=initial and trigger.get_attribute('aria-expanded')==initial
                       stats.update(page=str(p),errors=errors)
                       stats['pass']=stats['scroll']<=stats['width']+1 and not errors and all(stats.get(k,True) for k in ['desktop_styles_equal','disclosure_open','menu_open','service_open'])
                       results.append(stats)
