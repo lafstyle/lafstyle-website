@@ -1,0 +1,82 @@
+name: Hero Text Restoration Playback
+on:
+  push:
+    branches: [fix/hero-v107-v131-text, fix/mobile-site-reading]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  playback:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [desktop, mobile]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install playwright
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg fonts-noto-cjk
+          python3 -m playwright install --with-deps chromium
+      - name: Record full four-scene playback
+        run: |
+          python3 - <<'PY'
+          import json,os,threading
+          from pathlib import Path
+          from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
+          from playwright.sync_api import sync_playwright
+          server=ThreadingHTTPServer(('127.0.0.1',0),SimpleHTTPRequestHandler)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          profile=os.environ['PROFILE'];mobile=profile=='mobile'
+          w,h=(390,844) if mobile else (1280,900)
+          out=Path('playback-evidence');out.mkdir()
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+              ctx=browser.new_context(viewport={'width':w,'height':h},is_mobile=mobile,has_touch=mobile,device_scale_factor=1,service_workers='block',record_video_dir=str(out),record_video_size={'width':w,'height':h})
+              ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(f'http://127.0.0.1:{server.server_port}/') and r.request.method in ('GET','HEAD') else r.abort())
+              page=ctx.new_page();errors=[];warnings=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('console',lambda m:warnings.append(m.text) if 'Hero render fallback' in m.text else None)
+              try:
+                  page.goto(f'http://127.0.0.1:{server.server_port}/?t=0',wait_until='load',timeout=60000)
+                  page.wait_for_function("typeof presentedTime!=='undefined' && presentedTime===0 && !workerBusy",timeout=30000)
+                  page.screenshot(path=str(out/'first.png'))
+                  page.evaluate("""()=>{window.trace=[];const original=presentFrame;presentFrame=function(v,t){original(v,t);const copy=document.querySelector('.copy'),h=copy.querySelector('h1'),rect=h.getBoundingClientRect();window.trace.push({t,v,scene:activeScene,alpha:Number(copy.style.getPropertyValue('--lafs-copy-alpha')),effectiveAlpha:Number(getComputedStyle(copy).opacity)*Number(getComputedStyle(h).opacity),wall:performance.now(),heading:h.innerText,headingLeft:rect.left,headingRight:rect.right,overflow:document.documentElement.scrollWidth>document.documentElement.clientWidth+1,sheet:v>=24.9&&v<33.9?!!morphSheets.get(Math.floor(Math.floor((v-24.9)*24+1e-6)/12))?.ready:null});};togglePlayback();}""")
+                  page.wait_for_function("window.trace.some(x=>x.t>56) && window.trace.at(-1).t<3",timeout=180000)
+                  page.wait_for_function("window.trace.at(-1).t>=2",timeout=30000)
+                  page.evaluate("togglePlayback()")
+                  trace=page.evaluate('window.trace')
+                  (out/'trace.json').write_text(json.dumps(trace,ensure_ascii=False))
+                  (out/'status.json').write_text(json.dumps({'errors':errors,'warnings':warnings}))
+                  assert set(x['scene'] for x in trace)=={0,1,2,3}
+                  changes=[(a,b) for a,b in zip(trace,trace[1:]) if a['scene']!=b['scene']]
+                  assert [(a['scene'],b['scene']) for a,b in changes]==[(0,1),(1,2),(2,3),(3,0)],changes
+                  assert all(b['alpha']<=.001 and b['effectiveAlpha']<=.001 for a,b in changes),changes
+                  assert all(any(x['scene']==i and x['effectiveAlpha']>.99 for x in trace) for i in range(4))
+                  assert any(a['t']>56 and b['t']<2 for a,b in zip(trace,trace[1:]))
+                  assert all(not x['overflow'] and x['headingLeft']>=-1 and x['headingRight']<=w+1 for x in trace)
+                  assert all(x['sheet'] for x in trace if x['sheet'] is not None)
+                  assert not errors and not warnings,(errors,warnings)
+                  print('PASS',profile,'frames',len(trace),'transitions',[(a['scene'],b['scene'],b['t'],b['alpha']) for a,b in changes],flush=True)
+              finally:
+                  ctx.close();browser.close()
+          PY
+      - name: Convert recording to MP4
+        if: always()
+        run: |
+          set -eu
+          video="$(find playback-evidence -maxdepth 1 -name '*.webm' -print -quit)"
+          test -n "$video"
+          ffmpeg -hide_banner -loglevel error -y -i "$video" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -preset fast -crf 21 -pix_fmt yuv420p -movflags +faststart -an "playback-evidence/LaFS-${PROFILE}-restoration.mp4"
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 "playback-evidence/LaFS-${PROFILE}-restoration.mp4"
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: hero-text-restoration-${{ matrix.profile }}
+          path: playback-evidence/
+          retention-days: 14

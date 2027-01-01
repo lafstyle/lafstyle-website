@@ -1,0 +1,98 @@
+name: Mobile Hero Layout Regression
+on:
+  push:
+    branches: [fix/hero-mobile-layout]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [320, 390, 430, 760, 1280]
+    env:
+      WIDTH: ${{ matrix.width }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+      - name: Compare production and candidate layout, record loop
+        run: |
+          python3 - <<'PY'
+          import os,json
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          w=int(os.environ['WIDTH']); h={320:568,390:844,430:932,760:1024,1280:900}[w]
+          mobile=w<=760
+          out=Path('evidence');out.mkdir()
+          html=Path('index.html').read_bytes()
+          base='https://lafstyle.jp'
+          records={}
+          measure="""()=>{const hero=document.querySelector('.hero'),a=hero.querySelector('.mobile95-art'),c=a.querySelector('canvas'),h=hero.querySelector('h1'),r=h.getBoundingClientRect(),art=a.getBoundingClientRect(),cr=c.getBoundingClientRect(),range=document.createRange();range.selectNodeContents(h);const lines=[...range.getClientRects()].filter(x=>x.width>0).map(x=>({x:x.x,y:x.y,w:x.width,right:x.right,bottom:x.bottom}));return {scene:activeScene,t:presentedTime,hero:hero.getBoundingClientRect().toJSON(),heading:r.toJSON(),lines,art:art.toJSON(),canvas:cr.toJSON(),columns:getComputedStyle(hero).gridTemplateColumns,buttons:[...hero.querySelectorAll('.copy>.cta')].map(x=>({display:getComputedStyle(x).display,rect:x.getBoundingClientRect().toJSON()})),scrollWidth:document.documentElement.scrollWidth}}"""
+          with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+            for version in ['before','after']:
+              ctx=browser.new_context(viewport={'width':w,'height':h},device_scale_factor=1,is_mobile=mobile,has_touch=mobile,service_workers='block',record_video_dir=str(out/version),record_video_size={'width':w,'height':h})
+              def route(r):
+                u=urlsplit(r.request.url)
+                if u.hostname!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):return r.abort()
+                if u.path=='/' and version=='after':return r.fulfill(status=200,content_type='text/html; charset=utf-8',body=html)
+                return r.continue_()
+              ctx.route('**/*',route)
+              page=ctx.new_page();errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto(base+'/?t=0',wait_until='load',timeout=60000)
+              page.wait_for_function("typeof presentedTime!=='undefined' && presentedTime===0 && !workerBusy",timeout=30000)
+              page.evaluate('document.fonts.ready')
+              row=page.evaluate(measure);records[version]=[row]
+              page.screenshot(path=str(out/f'{version}-first.png'))
+              if version=='after' and mobile:
+                assert row['heading']['width']>=w*.85,row
+                assert row['art']['width']>=w*.95,row
+                assert all(x['right']<=row['heading']['right']+1 for x in row['lines']),row
+                assert len(set(round(x['y']) for x in row['lines']))<=2,row
+                assert row['scrollWidth']<=w+1,row
+              if version=='after' or w==1280:
+                for t in [12,22,37,54,55.5,56.1,56.5,57.9]:
+                  page.evaluate("v=>{manual=v;lastDraw=-1;}",t)
+                  page.wait_for_function("v=>Math.abs(presentedTime-v)<.001&&!workerBusy",arg=t,timeout=30000)
+                  records[version].append(page.evaluate(measure))
+                  page.screenshot(path=str(out/f'{version}-{t}.png'))
+              if version=='after' and mobile:
+                page.evaluate("()=>{manual=52;lastDraw=-1;}")
+                page.wait_for_function('presentedTime===52&&!workerBusy')
+                page.evaluate("""()=>{window.loopTrace=[];const original=presentFrame;presentFrame=function(v,t){original(v,t);const a=document.querySelector('.mobile95-art').getBoundingClientRect(),c=document.querySelector('.mobile95-art canvas').getBoundingClientRect();window.loopTrace.push({t,v,scene:activeScene,artW:a.width,artY:a.y,artH:a.height,canvasW:c.width,canvasX:c.x,wall:performance.now()});};togglePlayback()}""")
+                page.wait_for_function("loopTrace.some(x=>x.t>57) && loopTrace.at(-1).t<2",timeout=90000)
+                page.wait_for_function("loopTrace.at(-1).t>=1.5",timeout=30000)
+                page.evaluate('togglePlayback()')
+                trace=page.evaluate('loopTrace')
+                (out/'loop.json').write_text(json.dumps(trace))
+                assert any(a['scene']==3 and b['scene']==0 for a,b in zip(trace,trace[1:])), 'scene return missing'
+                assert any(a['t']>57 and b['t']<2 for a,b in zip(trace,trace[1:])), 'loop missing'
+                assert max(x['artW'] for x in trace)-min(x['artW'] for x in trace)<=2, 'art width shifts'
+                assert max(x['artY'] for x in trace)-min(x['artY'] for x in trace)<=2, 'art position shifts'
+                assert max(abs(a['canvasW']-b['canvasW']) for a,b in zip(trace,trace[1:]))<=w*.05, 'canvas zoom jumps'
+                assert max(abs(a['canvasX']-b['canvasX']) for a,b in zip(trace,trace[1:]))<=w*.05, 'canvas shift jumps'
+              assert not errors,errors
+              ctx.close()
+            browser.close()
+          (out/'layout.json').write_text(json.dumps(records,indent=2))
+          if not mobile:
+            for a,b in zip(records['before'],records['after']):
+              for key in ['heading','art','canvas','columns','buttons']:
+                assert a[key]==b[key],(key,a[key],b[key])
+          print('PASS',w,'before art',records['before'][0]['art']['width'],'after art',records['after'][0]['art']['width'],flush=True)
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: mobile-hero-${{ matrix.width }}
+          path: evidence/
+          retention-days: 14

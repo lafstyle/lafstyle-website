@@ -180,6 +180,12 @@ function frame(now){
      const capped=Math.max(presentedTime+.08,29.9);
      start+=1000*(t-capped);t=capped;if(mobile)mobileClock=t;
    }
+   // Present the zero-opacity frame at every copy boundary, even if a worker frame was late.
+   // The visual clock is shared by the restored morph, background and copy.
+   if(manual===null&&presentedTime!==null&&t>presentedTime){
+     const boundary=copyBoundaries(mobile).find(b=>presentedTime<b&&b<=t);
+     if(boundary!==undefined&&t>boundary){start+=1000*(t-boundary);t=boundary;if(mobile)mobileClock=t;}
+   }
    lastFrame=now;const drawStarted=performance.now(),v=heroSceneTime(t);
    try{drawAsync(v,t);}catch(err){console.warn("Hero render fallback",err);c.style.visibility="hidden";}
    const elapsed=performance.now()-drawStarted;drawCost=mobile?Math.max(elapsed,drawCost*.85):drawCost*.7+elapsed*.3;
@@ -192,10 +198,11 @@ const scenes=[
 ['CREATIVE & PERFORMANCE','埋もれていた魅力を、<br><em>選ばれる理由に。</em>','本質的な価値を見極め、伝え方を磨く。','人の心を動かす企画とクリエイティブ。広告・SNS・Webを通じて、価値を届け、成果につなげるマーケティングを実現します。','支援実績を見る','価値を見極める|魅力を形にする|成果につなげる'],
 ['DIRECTION & EDUCATION','チームを動かし、<br>知識を広げ、<br><em>企業の力を育てる。</em>','実行する力を、企業の中にも。','プロジェクトのディレクションから企業研修、人材育成、マーケティングの内製化まで。継続的に成果を生み出せる組織づくりを支援します。','組織支援について','ディレクション|企業研修・人材育成|内製化支援'],
 ['YOUR MARKETING PARTNER','同じ目線に立ち、<br>同じ方向を見つめ、<br><em>共に歩み続ける。</em>','もっと身近に、もっと頼れるマーケティングを。','外部の専門家でありながら、社内のような距離感で。企業ごとの課題や目標を共有し、必要なマーケティング支援を提供します。','まずは無料で相談する','全国対応|柔軟な支援|初回ヒアリング無料']];
-const initialHeroCopy=document.querySelector('.copy').innerHTML;let activeScene=-1;function updateHero(t,realTime){let n=t<3.51||t>=48.8?0:t<15.2?1:t<30?2:3;const mobile=window.matchMedia('(max-width:760px)').matches;const copyRoot=document.querySelector('.copy');
-if(mobile)n=t<3.51||t>=48.3?0:t<14.95?1:t<30?2:3;
-// Keep the text invisible at the actual scene boundary, independent of drawing cadence.
-const boundaries=mobile?[8.51,19.95,37.185714285714,56.3]:[8.51,20.2,37.185714285714,56.8];
+const initialHeroCopy=document.querySelector('.copy').innerHTML;let activeScene=-1;function copyBoundaries(mobile){return mobile?[8.51,19.95,29.9+(30-24.9)/.7,56.3]:[8.51,20.2,29.9+(30-24.9)/.7,56.8];}
+function updateHero(t,realTime){const mobile=window.matchMedia('(max-width:760px)').matches;const copyRoot=document.querySelector('.copy');
+// Ver.131 fade envelope, evaluated at the same presented frame time as the canvas.
+const boundaries=copyBoundaries(mobile);
+const n=realTime<boundaries[0]||realTime>=boundaries[3]?0:realTime<boundaries[1]?1:realTime<boundaries[2]?2:3;
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 let alpha=1;
 for(const boundary of boundaries){for(const offset of [-58,0,58]){if(offset===-58&&copyRoot.dataset.fadeLoop!=="1")continue;const delta=realTime-boundary-offset;const x=Math.max(0,Math.min(1,(Math.abs(delta)-0.08)/1.5));alpha=Math.min(alpha,Math.sin(x*Math.PI/2)**1.35);}}

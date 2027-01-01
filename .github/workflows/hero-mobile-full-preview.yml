@@ -1,0 +1,107 @@
+name: Mobile Candidate Full Playback MP4
+on:
+  push:
+    branches: [fix/hero-mobile-layout]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [mobile]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          python3 -m pip install playwright
+          sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+          python3 -m playwright install --with-deps chromium
+      - name: Verify live release and record uninterrupted playback
+        run: |
+          python3 - <<'PY'
+          import hashlib,json,os,time
+          from pathlib import Path
+          from urllib.request import urlopen,Request
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          base='https://lafstyle.jp'; profile=os.environ['PROFILE']; mobile=profile=='mobile'
+          candidate=Path('index.html').read_bytes()
+          assert b'mobile107-grid-fix' in candidate and b'white-space:nowrap!important;letter-spacing:0!important' in candidate
+          w,h=(390,844) if mobile else (1280,900)
+          out=Path('live-evidence');out.mkdir()
+          def get(path):
+              return urlopen(Request(base+path,headers={'Cache-Control':'no-cache','User-Agent':'LaFS-release-check'}),timeout=20).read()
+          for attempt in range(18):
+              try:
+                  html=get('/?release=b201b584')
+                  if b'hero-v132.js?v=v60-restore-1' in html:break
+              except Exception:pass
+              time.sleep(10)
+          else:raise AssertionError('new live HTML not available')
+          paths=['assets/v116/hero-v132.js','assets/v116/hero-worker-v132.js','assets/v116/v60-morph/manifest.json']+[f'assets/v116/v60-morph/sheet-{i:02d}.webp' for i in range(18)]
+          verified=[]
+          for p in paths:
+              actual=get('/'+p+'?v=v60-restore-1')
+              expected=Path(p).read_bytes()
+              assert hashlib.sha256(actual).digest()==hashlib.sha256(expected).digest(),p
+              verified.append(p)
+          print('LIVE HASH MATCH',len(verified),flush=True)
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+              ctx=browser.new_context(viewport={'width':w,'height':h},is_mobile=mobile,has_touch=mobile,device_scale_factor=1,service_workers='block',record_video_dir=str(out),record_video_size={'width':w,'height':h})
+              # Use final candidate HTML and unchanged verified production assets.
+              def route(r):
+                u=urlsplit(r.request.url)
+                if u.hostname!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):return r.abort()
+                if u.path=='/':return r.fulfill(status=200,content_type='text/html; charset=utf-8',body=candidate)
+                return r.continue_()
+              ctx.route('**/*',route)
+              page=ctx.new_page();errors=[];warnings=[];failed=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.on('console',lambda m:warnings.append(m.text) if 'Hero render fallback' in m.text else None)
+              page.on('response',lambda r:failed.append([r.status,r.url]) if r.status>=400 and ('/v60-morph/' in r.url or 'hero-v132.js' in r.url or 'hero-worker-v132.js' in r.url) else None)
+              page.goto(base+'/?t=0',wait_until='load',timeout=60000)
+              page.wait_for_function("typeof presentedTime!=='undefined' && presentedTime===0 && !workerBusy",timeout=30000)
+              page.screenshot(path=str(out/'first.png'))
+              assert page.evaluate("""()=>{const h=document.querySelector('.hero h1'),art=document.querySelector('.mobile95-art'),cta=[...document.querySelectorAll('.hero .copy>.cta')];return h.getBoundingClientRect().width>=innerWidth*.85&&art.getBoundingClientRect().width>=innerWidth*.95&&cta.every(e=>{const r=document.createRange();r.selectNodeContents(e);return [...r.getClientRects()].filter(x=>x.width>0).every(x=>x.right<=e.getBoundingClientRect().right+1)&&getComputedStyle(e).whiteSpace==='nowrap';});}""")
+              page.evaluate("""()=>{window.trace=[];const original=presentFrame;presentFrame=function(v,t){original(v,t);const c=document.querySelector('canvas'),d=c.getContext('2d').getImageData(0,0,c.width,c.height).data;let pixels=0,hash=0;for(let i=0;i<d.length;i+=512){if(d[i+3])pixels++;hash=(Math.imul(hash,31)+d[i]+3*d[i+1]+7*d[i+2]+13*d[i+3])|0;}window.trace.push({t,v,scene:activeScene,wall:performance.now(),pixels,hash,sheet:v>=24.9&&v<33.9?!!morphSheets.get(Math.floor(Math.floor((v-24.9)*24+1e-6)/12))?.ready:null});};togglePlayback();}""")
+              page.wait_for_function("window.trace.some(x=>x.t>56) && window.trace.at(-1).t<3",timeout=180000)
+              page.wait_for_function("window.trace.at(-1).t>=2",timeout=30000)
+              page.evaluate("togglePlayback()")
+              trace=page.evaluate('window.trace')
+              (out/'trace.json').write_text(json.dumps(trace))
+              (out/'status.json').write_text(json.dumps({'errors':errors,'warnings':warnings,'failed':failed,'hash_matches':verified}))
+              scenes=set(x['scene'] for x in trace)
+              assert scenes=={0,1,2,3},scenes
+              assert any(a['t']>56 and b['t']<2 for a,b in zip(trace,trace[1:])), 'no loop'
+              rows=[x for x in trace if 25<=x['v']<33.8]
+              assert len(rows)>100,len(rows)
+              assert all(x['sheet'] for x in rows)
+              assert all(x['scene']==(2 if x['v']<30 else 3) for x in rows)
+              assert max(b['t']-a['t'] for a,b in zip(rows,rows[1:]))<=.085
+              assert not errors and not warnings and not failed,(errors,warnings,failed)
+              assert page.evaluate('document.documentElement.scrollWidth<=document.documentElement.clientWidth+1')
+              print('PASS',profile,'frames',len(trace),'morph',len(rows),'scenes',sorted(scenes),'max morph wall gap',max(b['wall']-a['wall'] for a,b in zip(rows,rows[1:])),flush=True)
+              ctx.close();browser.close()
+          PY
+      - name: Convert complete recording to iPhone-compatible MP4
+        if: always()
+        run: |
+          set -eu
+          video="$(find live-evidence -maxdepth 1 -name '*.webm' -print -quit)"
+          test -n "$video"
+          ffmpeg -hide_banner -loglevel error -y -i "$video" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -c:v libx264 -preset fast -crf 21 -pix_fmt yuv420p -movflags +faststart -an live-evidence/LaFS-mobile-full-preview.mp4
+          ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1 live-evidence/LaFS-mobile-full-preview.mp4
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: mobile-candidate-full-${{ matrix.profile }}
+          path: live-evidence/
+          retention-days: 14

@@ -1,0 +1,115 @@
+name: Mobile Site Reading QA
+on:
+  push:
+    branches: [fix/mobile-site-reading]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  site:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [320, 390, 430, 1280]
+    env:
+      WIDTH: ${{ matrix.width }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - run: |
+          python3 -m pip install playwright
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+          python3 -m playwright install --with-deps chromium
+      - name: Check all pages and record screenshots
+        run: |
+          python3 - <<'PY'
+          import os,json,threading,subprocess,re
+          from pathlib import Path
+          from functools import partial
+          from http.server import ThreadingHTTPServer,SimpleHTTPRequestHandler
+          from playwright.sync_api import sync_playwright
+          width=int(os.environ['WIDTH']); height=900 if width==1280 else 844
+          base='80d7950e4c4eddbc92c731a3566f6ab1d8dc4022'
+          paths=sorted(Path('.').rglob('index.html'))
+          paths=[p for p in paths if not str(p).startswith('.git/')]
+          assert len(paths)==26,paths
+          for p in paths:
+              old=subprocess.check_output(['git','show',f'{base}:{p}']).decode()
+              new=p.read_text()
+              restored=re.sub(r' data-lafs-reading="[^"]+"','',new,count=1)
+              restored=re.sub(r'<link rel="stylesheet" href="(?:\.\./)*assets/mobile-reading-v1\.css">','',restored,count=1)
+              restored=re.sub(r'<script defer src="(?:\./|(?:\.\./)*)assets/mobile-reading-wrap\.js\?v=[12]"></script>','',restored,count=1)
+              assert old==restored, f'Unrelated HTML changes: {p}'
+          out=Path('site-reading-evidence');out.mkdir()
+          class Quiet(SimpleHTTPRequestHandler):
+              def log_message(self,*args): pass
+          server=ThreadingHTTPServer(('127.0.0.1',0),Quiet)
+          threading.Thread(target=server.serve_forever,daemon=True).start()
+          origin=f'http://127.0.0.1:{server.server_port}'
+          results=[]
+          with sync_playwright() as pw:
+              browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+              ctx=browser.new_context(viewport={'width':width,'height':height},is_mobile=width<761,has_touch=width<761,device_scale_factor=1,service_workers='block',reduced_motion='reduce')
+              ctx.route('**/*',lambda r:r.continue_() if r.request.url.startswith(origin+'/') and r.request.method in ('GET','HEAD') else r.abort())
+              page=ctx.new_page()
+              for p in paths:
+                  errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+                  name='home' if str(p)=='index.html' else str(p.parent).replace('/','-')
+                  try:
+                      response=page.goto(origin+'/'+str(p)+('?t=0' if name=='home' else ''),wait_until='load',timeout=45000)
+                      assert response.status==200
+                      page.evaluate('document.fonts.ready')
+                      if name=='home':
+                          page.wait_for_function("typeof presentedTime!=='undefined' && presentedTime===0",timeout=30000)
+                      page.wait_for_timeout(150)
+                      stats=page.evaluate("""()=>{const root=document.documentElement;const sheet=[...document.styleSheets].find(s=>s.href?.includes('mobile-reading-v1.css'));return {width:root.clientWidth,scroll:root.scrollWidth,kind:root.dataset.lafsReading,css:!!sheet,bodyFont:getComputedStyle(document.body).fontSize,overflow:[...document.querySelectorAll('body *')].filter(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&r.right>root.clientWidth+2&&e.childElementCount===0&&e.textContent.trim()&&!e.closest('svg,canvas,.table-wrap,.lafs-editorial-table,[aria-hidden=true]')}).slice(0,15).map(e=>({tag:e.tagName,cls:e.className,text:e.textContent.trim().slice(0,70)}))}}""")
+                      assert stats['css'] and stats['kind']
+                      if stats['scroll']>stats['width']+1:
+                          stats['overflow_debug']=page.evaluate("""()=>[...document.querySelectorAll('body *')].map(e=>{let r=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:String(e.className),left:Math.round(r.left),right:Math.round(r.right),width:e.clientWidth,scroll:e.scrollWidth,overflow:s.overflowX,text:e.textContent.trim().slice(0,50)}}).filter(x=>x.width>0&&(x.right>innerWidth+1||x.scroll>x.width+2)&&x.overflow==='visible').slice(0,40)""")
+                      if name=='home':
+                          page.screenshot(path=str(out/'home-hero.png'),timeout=45000)
+
+                      if width==1280:
+                          before=page.evaluate("""()=>[...document.querySelectorAll('body *')].map(e=>{let s=getComputedStyle(e);return [s.fontSize,s.lineHeight,s.display,s.gridTemplateColumns,s.padding,s.margin]})""")
+                          page.evaluate("""()=>{document.querySelector('link[href$="mobile-reading-v1.css"]').disabled=true}""")
+                          after=page.evaluate("""()=>[...document.querySelectorAll('body *')].map(e=>{let s=getComputedStyle(e);return [s.fontSize,s.lineHeight,s.display,s.gridTemplateColumns,s.padding,s.margin]})""")
+                          stats['desktop_styles_equal']=before==after
+                          page.evaluate("""()=>{document.querySelector('link[href$="mobile-reading-v1.css"]').disabled=false}""")
+                      page.screenshot(path=str(out/(name+'.png')),full_page=width==390,timeout=45000,animations='disabled')
+                      # Open a local disclosure, without sending forms or contacting external services.
+                      details=page.locator('details:not([open]) summary:visible').first
+                      if details.count():
+                          element=details.element_handle()
+                          element.click(timeout=3000)
+                          stats['disclosure_open']=element.evaluate("e=>e.parentElement.open")
+                          element.click(timeout=3000)
+                          stats['disclosure_open']=stats['disclosure_open'] and not element.evaluate("e=>e.parentElement.open")
+                      if name=='home' and width<761:
+                          menu=page.locator('.site-menu')
+                          menu.click(timeout=3000);stats['menu_open']=menu.get_attribute('aria-expanded')=='true';menu.click(timeout=3000)
+                          trigger=page.locator('.s76-trigger').first
+                          initial=trigger.get_attribute('aria-expanded')
+                          trigger.click(timeout=3000);changed=trigger.get_attribute('aria-expanded')
+                          trigger.click(timeout=3000);stats['service_open']=changed!=initial and trigger.get_attribute('aria-expanded')==initial
+                      stats.update(page=str(p),errors=errors)
+                      stats['pass']=stats['scroll']<=stats['width']+1 and not errors and all(stats.get(k,True) for k in ['desktop_styles_equal','disclosure_open','menu_open','service_open'])
+                      results.append(stats)
+                  except Exception as e:
+                      results.append({'page':str(p),'pass':False,'error':str(e)[:500]})
+                  finally:
+                      page.remove_listener('pageerror',page.listeners('pageerror')[-1]) if hasattr(page,'listeners') else None
+              ctx.close();browser.close()
+          (out/'results.json').write_text(json.dumps(results,ensure_ascii=False,indent=2))
+          for row in results: print(json.dumps(row,ensure_ascii=False))
+          assert len(results)==26 and all(r['pass'] for r in results), 'Page validation failed; inspect report and images'
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: mobile-site-reading-${{ matrix.width }}
+          path: site-reading-evidence/
+          retention-days: 14

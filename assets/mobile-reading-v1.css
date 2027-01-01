@@ -1,0 +1,143 @@
+/* LaFS mobile typography. Screen-only; desktop, print, media and motion remain unchanged. */
+@media screen and (max-width:760px){
+ html[data-lafs-reading] body{font-size:18px}
+ html[data-lafs-reading] :is(input:not([type=checkbox]):not([type=radio]):not([type=range]),textarea,select){font-size:17px!important}
+ html[data-lafs-reading] body :is(.lafs-contact-cta,.lafs-ui-button,.lafs-journal-diagnosis a,.lafs-diag-primary,.lafs-diag-contact a,.lafs-diag-bridge a,.llb-link){font-size:17px!important;line-height:1.5!important}
+ html[data-lafs-reading] :is(.llb-kicker,.llb-num,.llb-note,.lafs-editorial-lead,.lafs-editorial-lead span){font-size:14px!important}
+ html[data-lafs-reading] :is(.llb-feature p,.llb-intro,.lafs-journal-diagnosis p,.lafs-line-journal p){font-size:17px!important;line-height:1.75!important}
+ html[data-lafs-reading] .llb-feature strong{font-size:19px!important}
+ html[data-lafs-reading] .llb-heading{font-size:clamp(26px,6.8vw,34px)!important}
+ /* Home hero: all four scenes share a larger mobile reading scale. */
+ html[data-lafs-reading="home"] #top .hero{--mobile-heading:clamp(27px,7.4vw,40px);--mobile-copy-body:clamp(16px,4.35vw,19px);grid-template-rows:30px calc(var(--mobile-heading)*3.75) clamp(210px,calc(100svh - 510px),500px) auto auto auto auto!important;align-content:start!important;padding-bottom:38px}
+ html[data-lafs-reading="home"] #top .hero .copy .eyebrow{font-size:clamp(14px,3.85vw,18px)!important;line-height:1.2!important;letter-spacing:.01em!important;gap:8px}
+ html[data-lafs-reading="home"] #top .hero .copy h1{font-size:var(--mobile-heading)!important;line-height:1.22!important;letter-spacing:-.04em!important}
+ html[data-lafs-reading="home"] #top .hero .copy h2{font-size:clamp(18px,4.65vw,22px)!important;line-height:1.4!important;margin:8px 0 5px!important;font-weight:800!important}
+ html[data-lafs-reading="home"] #top .hero .copy p{font-size:var(--mobile-copy-body)!important;line-height:1.58!important;margin:0 0 12px!important}
+ html[data-lafs-reading="home"] #top .hero[data-scene="0"] .copy>.cta,html[data-lafs-reading="home"] #top .hero .copy>.cta{font-size:clamp(15px,4vw,18px)!important;line-height:1.4!important;letter-spacing:0!important;min-height:52px!important;white-space:normal!important}
+ html[data-lafs-reading="home"] #top .hero .copy .details{gap:4px;margin:11px 0 0!important}
+ html[data-lafs-reading="home"] #top .hero .copy .details span{font-size:clamp(14px,3.8vw,17px)!important;line-height:1.4!important;padding:2px 7px!important}
+ html[data-lafs-reading="home"] #top .hero .metrics{margin:12px 0 0!important;align-items:start}
+ html[data-lafs-reading="home"] #top .hero .metric{min-width:0;padding:0 6px!important}
+ html[data-lafs-reading="home"] #top .hero .metric:first-child{padding-left:0!important}
+ html[data-lafs-reading="home"] #top .hero .metric small{font-size:clamp(12px,3.25vw,15px)!important;line-height:1.4!important}
+ html[data-lafs-reading="home"] #top .hero .metric strong{font-size:clamp(24px,6.4vw,34px)!important;letter-spacing:-.06em!important;white-space:normal!important}
+ html[data-lafs-reading="home"] #top .hero .metric strong span{font-size:clamp(12px,3.25vw,15px)!important;letter-spacing:0!important;white-space:nowrap}
+ html[data-lafs-reading="home"] #top .site-menu{font-size:16px!important}
+ html[data-lafs-reading="home"] #top nav a{font-size:17px!important;line-height:1.5}
+ /* Home body, with additional room for longer text. */
+ html[data-lafs-reading="home"] #site-content{font-size:18px}
+ html[data-lafs-reading="home"] #site-content :is(p,.lead,.a73-content p,.s76-inner p,.a86-note,.a86-note p,.c89-copy p,.c89-formarea p,.lafs-diag-lead,.lafs-diag-pains li,.lafs-diag-result li p,.lafs-diag-contact p){font-size:18px!important;line-height:1.75!important}
+ html[data-lafs-reading="home"] #site-content :is(.eyebrow,.a73-top,.a73-kicker,.a86-head,.s76-num,.c89-kicker,.lfq-label,.m88-label,.m88-caption>span,.lafs-diag-kicker,.lafs-diag-bridge small,.lafs-diag-meta span,.c89-tags span){font-size:14px!important;line-height:1.45!important}
+ html[data-lafs-reading="home"] #site-content :is(.s76-label small,.s76-tags span,.w81-case span,.w81 .w78-proof span,.a86-sign small,.m88-bottom small,.lafs-diag-reassure,.c89-fields .c89-note,.lafs-booking-grid small,.w78-note){font-size:15px!important;line-height:1.5!important}
+ html[data-lafs-reading="home"] #site-content :is(.s76-label b,.w81-case h3){font-size:clamp(22px,6.1vw,30px)!important;line-height:1.35!important}
+ html[data-lafs-reading="home"] #site-content :is(.a73-nav button,.s76-inner a,.w81-link,.a86-sign a,.m88-bottom a,.lfq-link,.c89-fields label,.c89-fields button,.lafs-diag-primary,.lafs-diag-bridge a){font-size:17px!important;line-height:1.5!important}
+ html[data-lafs-reading="home"] #site-content .c89-fields label small{font-size:14px!important}
+ html[data-lafs-reading="home"] #site-content .a73-pin{min-height:570px!important}
+ html[data-lafs-reading="home"] #site-content .a73-content{top:17%;width:86%}
+ html[data-lafs-reading="home"] #site-content .a73-content h3{font-size:clamp(43px,12vw,58px)!important}
+ html[data-lafs-reading="home"] #site-content .a73-index span{font-size:20px!important;line-height:1.35}
+ html[data-lafs-reading="home"] #site-content .a73-nav button{padding:12px 3px;overflow-wrap:anywhere;font-size:15px!important}
+ html[data-lafs-reading="home"] #site-content :is(.w81-case small,.w81 .w78-proof small){font-size:14px!important}
+ html[data-lafs-reading="home"] #site-content .w81 .w78-proof strong{white-space:normal;overflow-wrap:anywhere}
+ html[data-lafs-reading="home"] #site-content .a86-stage{min-height:560px!important}
+ html[data-lafs-reading="home"] #insights .m88-story{grid-template-columns:minmax(0,1fr)!important;gap:9px}
+ html[data-lafs-reading="home"] #insights .m88-caption h3{font-size:21px!important;line-height:1.55!important}
+ html[data-lafs-reading="home"] #insights .m88-story .m88-cover.m88-unified{min-height:155px;aspect-ratio:auto}
+ html[data-lafs-reading="home"] #insights .m88-story .m88-unified .m88-copy{font-size:22px!important}
+ html[data-lafs-reading="home"] #insights .m88-unified :is(.m88-brand,small){font-size:13px!important}
+ html[data-lafs-reading="home"] #lafs-faq summary{font-size:18px!important;line-height:1.6!important}
+ html[data-lafs-reading="home"] #site-content footer,html[data-lafs-reading="home"] #site-content footer a{font-size:15px!important;line-height:1.7}
+ /* Services and partner page. */
+ html[data-lafs-reading="service"] :is(.lead,.tile p,.evidence p,.problem-list li,.faq summary,.faq details p){font-size:18px!important;line-height:1.75!important}
+ html[data-lafs-reading="service"] :is(.crumb,.eyebrow,.tile .number,.fine,.service-name,.navlinks,footer){font-size:15px!important;line-height:1.6!important}
+ html[data-lafs-reading="service"] :is(.btn,.navlinks .btn,.related a,.textlink){font-size:17px!important;line-height:1.5!important}
+ html[data-lafs-reading="service"] .navlinks{row-gap:5px}
+ html[data-lafs-reading="service"] h3{font-size:22px!important}
+ html[data-lafs-reading="service"] h2{font-size:clamp(27px,7vw,36px)!important}
+ /* Works, including case details. */
+ html[data-lafs-reading="works"] :is(.w78-info p,.w78-item details p,.case-detail-grid p,.case-next p,.w78-head p){font-size:18px!important;line-height:1.75!important}
+ html[data-lafs-reading="works"] :is(.w78-proof span,.w78-label,.w78-index,.w78-info>span,.w78-result>div,.w78-note,.case-kicker,.case-jumps a>span:first-child,.case-jump-caption,.case-unit,.case-bar>span){font-size:15px!important;line-height:1.5!important}
+ html[data-lafs-reading="works"] :is(.w78-item summary,.case-next a,.w78-tabs button,.case-bar>strong){font-size:17px!important;line-height:1.5!important}
+ html[data-lafs-reading="works"] :is(.w78-proof small,.w78-result small){font-size:15px!important}
+ html[data-lafs-reading="works"] .case-bar{grid-template-columns:minmax(48px,auto) minmax(0,1fr) minmax(82px,auto)}
+ html[data-lafs-reading="works"] .case-bar>strong{white-space:normal;overflow-wrap:anywhere}
+ /* Journal directories. */
+ html[data-lafs-reading="listing"] :is(.journal-grid article p,.lafs-line-journal p,.content p,header p){font-size:18px!important;line-height:1.75!important}
+ html[data-lafs-reading="listing"] :is(nav,.journal-kicker,.journal-count,.journal-read,.journal-new,.tag,.kicker,.cover small,.journal-fallback .cover-brand,.journal-fallback .cover-footer,.lafs-line-journal-kicker,.lafs-line-journal>small,.note){font-size:14px!important;line-height:1.5!important}
+ html[data-lafs-reading="listing"] :is(nav a,.journal-tabs button,.button){font-size:17px!important;line-height:1.5!important}
+ html[data-lafs-reading="listing"] :is(.journal-grid article h2,.content h2){font-size:22px!important;line-height:1.5!important}
+ html[data-lafs-reading="listing"] :is(.journal-fallback strong,.cover strong){font-size:clamp(23px,6.3vw,31px)!important;line-height:1.4!important}
+ html[data-lafs-reading="listing"] .journal-fallback{aspect-ratio:auto!important;min-height:190px;height:auto!important}
+ /* Public article text and previews, keeping editorial hierarchy and figures. */
+ html[data-lafs-reading="article"] article{font-size:18px!important;line-height:1.9!important}
+ html[data-lafs-reading="article"] article :is(p,li){font-size:18px;line-height:1.9}
+ html[data-lafs-reading="article"] article h2{font-size:clamp(23px,6.1vw,29px)!important;line-height:1.5!important}
+ html[data-lafs-reading="article"] article h3{font-size:21px!important;line-height:1.5}
+ html[data-lafs-reading="article"] :is(nav a,.journal-related a,.journal-cta a,.gate a,.pj-cta,.diagnosis-link){font-size:17px!important;line-height:1.5!important}
+ html[data-lafs-reading="article"] :is(.journal-meta,.preview,.label,.cover-brand,.cover-footer,.pj-eyebrow,.pj-no,.pj-check,.pj-note,.note,footer,main>small){font-size:14px!important;line-height:1.55!important}
+ html[data-lafs-reading="article"] :is(.journal-visual p,.journal-visual .metric,.journal-visual .decision-flow div,.bar-row,.checklist label,.public-journal .pj-step p,.public-journal .pj-case p,.public-journal .pj-benefit p){font-size:16px!important;line-height:1.7!important}
+ html[data-lafs-reading="article"] :is(.journal-visual figcaption,.pj-figure figcaption,.pj-step strong,.pj-case strong,.pj-benefit strong){font-size:19px!important;line-height:1.5!important}
+ html[data-lafs-reading="article"] article :is(table,th,td),html[data-lafs-reading="article"] article .lafs-editorial-table table{font-size:15px!important;line-height:1.65!important;overflow-wrap:anywhere}
+ html[data-lafs-reading="article"] .table-wrap:has(.wide-table)::after{font-size:14px}
+ html[data-lafs-reading="article"] :is(.lafs-unified-cover,.cover){aspect-ratio:auto;min-height:170px}
+ html[data-lafs-reading="article"] .compare{grid-template-columns:1fr}
+ /* Interactive diagnosis, booking and policy. */
+ html[data-lafs-reading="diagnosis"] #app :is(p,li,.muted,label,.tile,.choice,select){font-size:18px!important;line-height:1.65!important}
+ html[data-lafs-reading="diagnosis"] #app :is(.lafs-diag-start-note,.lafs-diag-choice){font-size:15px!important;line-height:1.6!important}
+ html[data-lafs-reading="diagnosis"] :is(header span,.eyebrow,footer){font-size:14px!important;letter-spacing:.05em}
+ html[data-lafs-reading="diagnosis"] #app :is(button,a.cta,.nextlink){font-size:18px!important;line-height:1.5!important}
+ html[data-lafs-reading="diagnosis"] #app h3{font-size:21px!important}
+ html[data-lafs-reading="booking"] :is(p,label){font-size:18px!important;line-height:1.8!important}
+ html[data-lafs-reading="booking"] :is(small,footer){font-size:15px!important;line-height:1.6!important}
+ html[data-lafs-reading="booking"] button{font-size:18px!important;line-height:1.5!important}
+ html[data-lafs-reading="privacy"] :is(main p,main li){font-size:18px!important;line-height:1.85!important}
+ html[data-lafs-reading="privacy"] h2{font-size:23px!important;line-height:1.5!important}
+}
+@media screen and (max-width:360px){
+ html[data-lafs-reading="home"] #top .hero{grid-template-rows:30px calc(var(--mobile-heading)*4.9) clamp(190px,calc(100svh - 510px),500px) auto auto auto auto!important}
+ html[data-lafs-reading="home"] #site-content .a73-pin{min-height:640px!important}
+ html[data-lafs-reading="home"] #site-content .a86-stage{min-height:640px!important}
+ html[data-lafs-reading="home"] #site-content .a73-content{top:13%}
+ html[data-lafs-reading="home"] #site-content .w81 .w78-proof{grid-template-columns:1fr}
+ html[data-lafs-reading="home"] #site-content .w81 .w78-proof>div{border-right:0;border-bottom:1px solid #ddd}
+ html[data-lafs-reading="works"] .w78-item{grid-template-columns:minmax(0,1fr)}
+ html[data-lafs-reading="works"] .w78-item details{grid-column:1/-1}
+}
+
+/* Japanese reading rhythm: prefer phrase boundaries, not isolated final characters. */
+@media screen and (max-width:760px){
+ html[data-lafs-reading] :is(h1,h2,h3,h4,summary,button,.btn,.lafs-ui-button,.lafs-contact-cta){text-wrap:balance;line-break:strict}
+ html[data-lafs-reading] :is(p,li,figcaption,label){text-wrap:pretty;line-break:strict}
+ @supports (word-break:auto-phrase){
+  html[data-lafs-reading] :is(h1,h2,h3,h4,p,li,summary,figcaption,button,.btn,.lafs-ui-button,.lafs-contact-cta){word-break:auto-phrase;overflow-wrap:break-word}
+ }
+ html[data-lafs-reading="home"] #top .hero .copy :is(h1,h2,p){text-wrap:wrap;word-break:normal;overflow-wrap:normal;white-space:normal}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-phrase{display:inline-block;white-space:nowrap;word-break:normal;overflow-wrap:normal;max-width:100%}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-cta-label{display:block;min-width:0;max-width:100%;text-align:center;white-space:normal;word-break:normal;overflow-wrap:normal;line-height:inherit}
+ html[data-lafs-reading="home"] #top .hero .copy .metric small{word-break:normal;overflow-wrap:normal;white-space:normal}
+ html[data-lafs-reading="home"] #top .hero .copy .cta{min-width:0;max-width:100%;text-wrap:wrap}
+}
+
+/* Keep cards, service headlines and narrow CTA labels readable without reducing type. */
+@media screen and (max-width:760px){
+ html[data-lafs-reading] .lafs-reading-phrase{display:inline-block;white-space:nowrap;word-break:normal;overflow-wrap:normal;max-width:100%}
+ html[data-lafs-reading] :is(.lafs-unified-cover strong,.journal-fallback strong,.cover strong,.m88-copy){text-wrap:balance;line-break:strict;word-break:normal;overflow-wrap:break-word}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-cta-label{width:auto;flex:0 1 auto}
+ html[data-lafs-reading="home"] #top .hero .copy>.cta{box-sizing:border-box}
+ html[data-lafs-reading="home"] #top .hero[data-scene="0"] .copy>.cta{padding:9px 8px!important;gap:4px!important}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-cta-label .lafs-phrase{max-width:none}
+}
+@media screen and (max-width:360px){
+ html[data-lafs-reading="home"] #top .hero{grid-template-rows:30px calc(var(--mobile-heading)*3.75) clamp(190px,calc(100svh - 510px),500px) auto auto auto auto!important}
+ html[data-lafs-reading="home"] #top .hero[data-scene="0"] .copy>.cta{padding:8px 5px!important}
+ html[data-lafs-reading="home"] #top .hero .copy .eyebrow{gap:5px!important}
+ html[data-lafs-reading="home"] #site-content :is(.s76-trigger,.s76-label,.w81-case,.a86-sign,.a73-nav button,.c89-fields,.m88-caption){min-width:0;overflow-wrap:anywhere}
+ html[data-lafs-reading="home"] #site-content .a73-nav button{word-break:normal}
+ html[data-lafs-reading="home"] #site-content .w81-bottom .w81-link{max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+}
+
+/* Prevent the FAQ's anonymous flex text item from imposing its min-content width. */
+@media screen and (max-width:760px){
+ html[data-lafs-reading="home"] #lafs-faq summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;word-break:normal;overflow-wrap:anywhere;text-wrap:pretty}
+ html[data-lafs-reading="home"] #lafs-faq summary:after{margin-left:0}
+}
