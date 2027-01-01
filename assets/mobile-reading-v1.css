@@ -135,3 +135,9 @@
  html[data-lafs-reading="home"] #site-content .a73-nav button{word-break:normal}
  html[data-lafs-reading="home"] #site-content .w81-bottom .w81-link{max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
 }
+
+/* Prevent the FAQ's anonymous flex text item from imposing its min-content width. */
+@media screen and (max-width:760px){
+ html[data-lafs-reading="home"] #lafs-faq summary{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:start;word-break:normal;overflow-wrap:anywhere;text-wrap:pretty}
+ html[data-lafs-reading="home"] #lafs-faq summary:after{margin-left:0}
+}
