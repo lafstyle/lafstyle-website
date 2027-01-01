@@ -1,7 +1,7 @@
 name: Hero Text Restoration Playback
 on:
   push:
-    branches: [fix/hero-v107-v131-text]
+    branches: [fix/hero-v107-v131-text, fix/mobile-site-reading]
   workflow_dispatch:
 permissions:
   contents: read
