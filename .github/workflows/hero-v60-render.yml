@@ -1,0 +1,113 @@
+name: Approved V60 Fusion Render
+on:
+  push:
+    branches: [fix/hero-v60-restore]
+    paths: ['.github/workflows/hero-v60-render.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - run: |
+          node --check assets/v116/hero-v132.js
+          python3 -m pip install playwright pillow
+          python3 -m playwright install --with-deps chromium
+      - name: Render original liquid metal geometry into transparent frame sheets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from io import BytesIO
+          import base64,json
+          from PIL import Image
+          from playwright.sync_api import sync_playwright
+          from urllib.parse import urlsplit
+          out=Path('assets/v116/v60-morph');out.mkdir(parents=True,exist_ok=True)
+          base='https://lafstyle.jp'
+          source=Path('assets/v116/hero-v132.js').read_text()
+          assert 'magneticFlow(t,merge,nodes)' in source
+          # Use the original drawing function, not the new playback wrapper.
+          with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader','--use-gl=angle','--use-angle=swiftshader'])
+            ctx=browser.new_context(viewport={'width':1280,'height':900},service_workers='block')
+            def route(r):
+              u=urlsplit(r.request.url)
+              if u.hostname!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):return r.abort()
+              if u.path=='/assets/v116/hero-v132.js':return r.fulfill(status=200,content_type='application/javascript',body=source)
+              return r.continue_()
+            ctx.route('**/*',route)
+            ctx.add_init_script("Object.defineProperty(window,'Worker',{value:undefined,configurable:true})")
+            page=ctx.new_page()
+            page.goto(base+'/?t=0',wait_until='load',timeout=90000)
+            page.wait_for_function("typeof helixImgs!=='undefined' && typeof draw==='function'")
+            page.evaluate("Promise.all([texture,...cubePhotos,...educationPhotos,partnerPhoto,peopleMask,...helixImgs.filter(Boolean)].map(x=>x.decode()))")
+            page.evaluate("heroVisible=false")
+            sheet=None; counts=[]
+            for n in range(216):
+              data=page.evaluate("""n=>{draw(24.9+n/24);if(n===1 && !fluidGL)throw Error('Approved WebGL renderer unavailable');const a=document.createElement('canvas');a.width=824;a.height=464;const x=a.getContext('2d');x.imageSmoothingQuality='high';x.drawImage(c,0,0,824,464);return a.toDataURL('image/png').split(',')[1];}""",n)
+              im=Image.open(BytesIO(base64.b64decode(data))).convert('RGBA')
+              assert im.getbbox(),n
+              counts.append(im.getbbox())
+              if n%12==0:sheet=Image.new('RGBA',(2472,1856))
+              slot=n%12;sheet.paste(im,((slot%3)*824,(slot//3)*464))
+              if slot==11:
+                path=out/f'sheet-{n//12:02d}.webp'
+                sheet.save(path,'WEBP',quality=87,method=4)
+                print('RENDERED',path,path.stat().st_size,flush=True)
+            ctx.close();browser.close()
+          assert len(list(out.glob('*.webp')))==18
+          (out/'manifest.json').write_text(json.dumps({'fps':24,'frames':216,'source':'approved liquid metal magneticFlow; current production assets','bounds':counts}))
+          PY
+      - name: Test actual browser playback with generated assets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          import json
+          from playwright.sync_api import sync_playwright
+          base='https://lafstyle.jp';out=Path('evidence');out.mkdir()
+          with sync_playwright() as pw:
+            browser=pw.chromium.launch(headless=True,args=['--enable-unsafe-swiftshader'])
+            for profile,w,h in [('desktop',1280,900),('mobile',390,844)]:
+              ctx=browser.new_context(viewport={'width':w,'height':h},is_mobile=profile=='mobile',has_touch=profile=='mobile',record_video_dir=str(out/profile),record_video_size={'width':w,'height':h})
+              def route(r):
+                u=urlsplit(r.request.url)
+                if u.hostname!='lafstyle.jp' or r.request.method not in ('GET','HEAD'):return r.abort()
+                p=Path('index.html' if u.path=='/' else u.path[1:])
+                if (u.path=='/' or 'hero-v132.js' in u.path or 'hero-worker-v132.js' in u.path or '/v60-morph/' in u.path) and p.is_file():
+                  ct='image/webp' if p.suffix=='.webp' else 'text/html' if p.suffix=='.html' else 'application/javascript'
+                  return r.fulfill(status=200,content_type=ct,body=p.read_bytes())
+                return r.continue_()
+              ctx.route('**/*',route)
+              page=ctx.new_page();errors=[]
+              page.on('pageerror',lambda e:errors.append(str(e)))
+              page.goto(base+'/?t=28',wait_until='load',timeout=90000)
+              page.wait_for_function('typeof presentedTime!=="undefined" && presentedTime===28 && !workerBusy',timeout=30000)
+              page.evaluate("""()=>{window.trace=[];const original=presentFrame;presentFrame=function(v,t){original(v,t);window.trace.push({v,t,scene:activeScene,wall:performance.now(),sheet:v>=24.9&&v<33.9?morphSheets.get(Math.floor(Math.floor((v-24.9)*24+1e-6)/12))?.ready:null});};togglePlayback();}""")
+              for t in [30,32,34,36,38,40,42,44]:
+                page.wait_for_function('t=>presentedTime>=t',arg=t,timeout=90000)
+                page.locator('.hero').screenshot(path=str(out/f'{profile}-{t}.png'))
+              trace=page.evaluate('window.trace');(out/f'{profile}.json').write_text(json.dumps(trace))
+              rows=[x for x in trace if 25<=x['v']<33.8]
+              assert len(rows)>100,len(rows)
+              assert all(x['sheet'] for x in rows)
+              assert all(x['scene']==(2 if x['v']<30 else 3) for x in rows)
+              assert max(b['t']-a['t'] for a,b in zip(rows,rows[1:]))<=.085
+              assert not errors,errors
+              print('PASS',profile,len(rows),'frames',flush=True)
+              ctx.close()
+            browser.close()
+          PY
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: approved-v60-assets-and-playback
+          path: |
+            assets/v116/v60-morph/
+            evidence/
+          retention-days: 14
