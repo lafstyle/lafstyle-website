@@ -42,7 +42,7 @@ jobs:
               new=p.read_text()
               restored=re.sub(r' data-lafs-reading="[^"]+"','',new,count=1)
               restored=re.sub(r'<link rel="stylesheet" href="(?:\.\./)*assets/mobile-reading-v1\.css">','',restored,count=1)
-              restored=restored.replace('<script defer src="./assets/mobile-reading-wrap.js?v=1"></script>','',1)
+              restored=re.sub(r'<script defer src="(?:\./|(?:\.\./)*)assets/mobile-reading-wrap\.js\?v=[12]"></script>','',restored,count=1)
               assert old==restored, f'Unrelated HTML changes: {p}'
           out=Path('site-reading-evidence');out.mkdir()
           class Quiet(SimpleHTTPRequestHandler):
@@ -68,6 +68,11 @@ jobs:
                       page.wait_for_timeout(150)
                       stats=page.evaluate("""()=>{const root=document.documentElement;const sheet=[...document.styleSheets].find(s=>s.href?.includes('mobile-reading-v1.css'));return {width:root.clientWidth,scroll:root.scrollWidth,kind:root.dataset.lafsReading,css:!!sheet,bodyFont:getComputedStyle(document.body).fontSize,overflow:[...document.querySelectorAll('body *')].filter(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect();return r.width>0&&r.height>0&&s.visibility!=='hidden'&&s.display!=='none'&&r.right>root.clientWidth+2&&e.childElementCount===0&&e.textContent.trim()&&!e.closest('svg,canvas,.table-wrap,.lafs-editorial-table,[aria-hidden=true]')}).slice(0,15).map(e=>({tag:e.tagName,cls:e.className,text:e.textContent.trim().slice(0,70)}))}}""")
                       assert stats['css'] and stats['kind']
+                      if stats['scroll']>stats['width']+1:
+                          stats['overflow_debug']=page.evaluate("""()=>[...document.querySelectorAll('body *')].map(e=>{let r=e.getBoundingClientRect(),s=getComputedStyle(e);return {tag:e.tagName,cls:String(e.className),left:Math.round(r.left),right:Math.round(r.right),width:e.clientWidth,scroll:e.scrollWidth,overflow:s.overflowX,text:e.textContent.trim().slice(0,50)}}).filter(x=>x.width>0&&(x.right>innerWidth+1||x.scroll>x.width+2)&&x.overflow==='visible').slice(0,40)""")
+                      if name=='home':
+                          page.screenshot(path=str(out/'home-hero.png'),timeout=45000)
+
                       if width==1280:
                           before=page.evaluate("""()=>[...document.querySelectorAll('body *')].map(e=>{let s=getComputedStyle(e);return [s.fontSize,s.lineHeight,s.display,s.gridTemplateColumns,s.padding,s.margin]})""")
                           page.evaluate("""()=>{document.querySelector('link[href$="mobile-reading-v1.css"]').disabled=true}""")

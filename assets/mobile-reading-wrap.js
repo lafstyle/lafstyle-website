@@ -1,7 +1,6 @@
 /* Mobile-only editorial phrase boundaries. No canvas, animation, text, URLs or event changes. */
 (() => {
   const copy = document.querySelector('#top .hero .copy');
-  if (!copy) return;
   const mq = matchMedia('(max-width:760px)');
   const phrases = [
     ['事業の可能性を','超えていく。'],
@@ -16,7 +15,7 @@
     ['最大年間','広告運用額'],
     ['SNS経由での','売上増加'],
     ['まずは無料で','相談する'],
-    ['サービスを見る'],
+    ['サービスを','見る'],
     ['支援実績を見る'],
     ['組織支援について']
   ];
@@ -29,7 +28,37 @@
     }
     return frag;
   }
+  const editorial = [
+    ['施策を増やす前に、','事業の進む','方向を整える。'],
+    ['フォロワーの','先にある、','事業の成果へ。'],
+    ['知ってもらう','だけでなく、','応募につなげる。'],
+    ['学んで終わらない。','社内で','実践できる力を','育てる。'],
+    ['見てもらった','その先に、','問い合わせに','つながる仕組みを。'],
+    ['広告費を、','事業の成果に','つなげる。'],
+    ['それぞれの強みを','つなぎ、','顧客の事業を','前に進める。'],
+    ['デジタル社会の','進展と経営戦略']
+  ];
+  const editorialMap=new Map(editorial.map(p=>[p.join(''),p]));
+  function updateEditorial(){
+    const nodes=document.querySelectorAll('.hero-copy h1,.lafs-unified-cover strong,.journal-fallback strong,.cover strong');
+    for(const node of nodes){
+      if(!mq.matches){
+        for(const part of node.querySelectorAll('.lafs-reading-phrase'))part.replaceWith(document.createTextNode(part.textContent));
+        node.normalize();continue;
+      }
+      if(node.childElementCount)continue;
+      const parts=editorialMap.get(node.textContent);
+      if(!parts)continue;
+      const frag=document.createDocumentFragment();
+      for(const part of parts){
+        const span=document.createElement('span');span.className='lafs-reading-phrase';span.textContent=part;frag.append(span);
+      }
+      node.replaceChildren(frag);
+    }
+  }
   function update(){
+    updateEditorial();
+    if(!copy)return;
     if (!mq.matches){
       for (const node of copy.querySelectorAll('.lafs-cta-label,.lafs-phrase')){
         if(node.isConnected)node.replaceWith(document.createTextNode(node.textContent));
@@ -54,6 +83,6 @@
     }
   }
   update();
-  new MutationObserver(update).observe(copy,{childList:true});
+  if(copy)new MutationObserver(update).observe(copy,{childList:true});
   mq.addEventListener('change',update);
 })();

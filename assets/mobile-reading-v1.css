@@ -117,3 +117,21 @@
  html[data-lafs-reading="home"] #top .hero .copy .metric small{word-break:normal;overflow-wrap:normal;white-space:normal}
  html[data-lafs-reading="home"] #top .hero .copy .cta{min-width:0;max-width:100%;text-wrap:wrap}
 }
+
+/* Keep cards, service headlines and narrow CTA labels readable without reducing type. */
+@media screen and (max-width:760px){
+ html[data-lafs-reading] .lafs-reading-phrase{display:inline-block;white-space:nowrap;word-break:normal;overflow-wrap:normal;max-width:100%}
+ html[data-lafs-reading] :is(.lafs-unified-cover strong,.journal-fallback strong,.cover strong,.m88-copy){text-wrap:balance;line-break:strict;word-break:normal;overflow-wrap:break-word}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-cta-label{width:auto;flex:0 1 auto}
+ html[data-lafs-reading="home"] #top .hero .copy>.cta{box-sizing:border-box}
+ html[data-lafs-reading="home"] #top .hero[data-scene="0"] .copy>.cta{padding:9px 8px!important;gap:4px!important}
+ html[data-lafs-reading="home"] #top .hero .copy .lafs-cta-label .lafs-phrase{max-width:none}
+}
+@media screen and (max-width:360px){
+ html[data-lafs-reading="home"] #top .hero{grid-template-rows:30px calc(var(--mobile-heading)*3.75) clamp(190px,calc(100svh - 510px),500px) auto auto auto auto!important}
+ html[data-lafs-reading="home"] #top .hero[data-scene="0"] .copy>.cta{padding:8px 5px!important}
+ html[data-lafs-reading="home"] #top .hero .copy .eyebrow{gap:5px!important}
+ html[data-lafs-reading="home"] #site-content :is(.s76-trigger,.s76-label,.w81-case,.a86-sign,.a73-nav button,.c89-fields,.m88-caption){min-width:0;overflow-wrap:anywhere}
+ html[data-lafs-reading="home"] #site-content .a73-nav button{word-break:normal}
+ html[data-lafs-reading="home"] #site-content .w81-bottom .w81-link{max-width:100%;box-sizing:border-box;white-space:normal;overflow-wrap:anywhere}
+}
