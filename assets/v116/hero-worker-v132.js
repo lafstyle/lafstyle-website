@@ -100,11 +100,22 @@ function magneticFlow(t,p,nodes){
  for(let j=0;j<2;j++){let list=ids[j];for(let i=0;i<list.length;i++){let id=list[i],n=nodes[id],q=infinityPoint(i/(list.length-1),0,j,t);balls[id]=[...n.slice(0,3).map((v,k)=>mix(mix(v,center[k],.48*pull),q[k],form)),mix(n[3]*(1-.28*pull),48,form)];}for(let i=0;i<12;i++){let u=i/11,q=u*(list.length-1),k=Math.min(list.length-2,Math.floor(q)),f=q-k,a=balls[list[k]],b=balls[list[k+1]],dest=infinityPoint(u,0,j,t);let pos=a.slice(0,3).map((v,l)=>mix(mix(v,b[l],f),dest[l],form));links.push(...pos,Math.max(-100,mix(-90,44,join)));}}
  magneticFlow.lastBalls=balls.map(b=>b.slice());gl.viewport(0,0,fluidCanvas.width,fluidCanvas.height);gl.useProgram(fluidProgram);gl.uniform4fv(gl.getUniformLocation(fluidProgram,'balls[0]'),new Float32Array(balls.flat()));gl.uniform4fv(gl.getUniformLocation(fluidProgram,'links[0]'),new Float32Array(links));gl.uniform1f(gl.getUniformLocation(fluidProgram,'join'),join);gl.uniform1f(gl.getUniformLocation(fluidProgram,'form'),form);gl.uniform1f(gl.getUniformLocation(fluidProgram,'photo'),1-E((p-.15)/.48));gl.drawArrays(gl.TRIANGLE_STRIP,0,4);g.drawImage(fluidCanvas,0,0,W,H);
 }
+// One bounded-cost morph on every renderer, including browsers without WebGL.
 function rings(t){
- const merge=Math.max(0,Math.min(1,(t+5)/9)), unfold=E((t-4.0)/(mobile102()?14.2:14.4)), clock=3+t-20.1;
- const nodes=network(18.9+t,1,1,0,2.2,rotationClock(11),0,0,true);
- if(merge<=0){network(18.9+t,1,1,0,2.2,rotationClock(11));return;}
- if(merge<1){if(merge>.78)partnerWindows(t,E((merge-.78)/.22));magneticFlow(t,merge,nodes);return;}
+ const p=Math.max(0,Math.min(1,(t+5)/9)),unfold=E((t-4.0)/(mobile102()?14.2:14.4)),clock=3+t-20.1,nt=18.9+t,spin=rotationClock(11);
+ if(p<=0){network(nt,1,1,0,2.2,spin);return;}
+ if(p<1){
+   const move=E(p/.68),grow=E((p-.12)/.76),join=E((p-.18)/.64),meshAlpha=E((p-.12)/.42);
+   const nodes=network(nt,1,1,0,2.2,spin,move,0,true);
+   const portrait=E((p-.70)/.30);
+   if(portrait>0)partnerWindows(t,portrait);
+   if(join<1)network(nt,1,1,0,2.2,spin,move,join);
+   if(meshAlpha>0){g.save();g.globalAlpha*=meshAlpha;vividHelix=true;
+     helix(0,clock,0,{m:0,grow,infinity:true,t,nodes});
+     vividHelix=false;g.restore();}
+   return;
+ }
+ const nodes=network(nt,1,1,0,2.2,spin,0,0,true);
  partnerWindows(t,E((t-2)/1.5)*(1-E((unfold-.25)/.65)));vividHelix=true;helix(0,clock,0,{m:unfold,grow:1,infinity:true,t,nodes});vividHelix=false;
 }
 function rotationClock(t){let x=Math.max(0,t-7.8),r=1.4;return x<r?x*x/(2*r):x-r/2;}
