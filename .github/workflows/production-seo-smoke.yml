@@ -1,0 +1,57 @@
+name: Production SEO smoke
+on:
+  push:
+    branches: [feature/service-seo-measurement]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          python -m pip install playwright
+          python -m playwright install --with-deps chromium
+      - name: Read-only production checks
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from urllib.parse import urlsplit
+          from playwright.sync_api import sync_playwright
+          base='https://lafstyle.jp'
+          out=Path('production-evidence');out.mkdir()
+          paths=['/','/works/','/column/','/diagnosis/','/booking/','/partners/']+['/services/'+s+'/' for s in ('strategy','sns','advertising','recruitment','web-line','training')]
+          with sync_playwright() as p:
+              browser=p.chromium.launch()
+              for width in (390,1280):
+                  ctx=browser.new_context(viewport={'width':width,'height':900},service_workers='block',reduced_motion='reduce')
+                  def safe(route):
+                      u=urlsplit(route.request.url)
+                      if u.scheme!='https' or u.netloc!='lafstyle.jp' or route.request.method not in ('GET','HEAD'):
+                          return route.abort()
+                      route.continue_()
+                  ctx.route('**/*',safe)
+                  page=ctx.new_page()
+                  for path in paths:
+                      response=page.goto(base+path,wait_until='load',timeout=45000)
+                      assert response and response.ok,path
+                      assert page.locator('h1').count()==1,path
+                      assert page.evaluate('document.documentElement.scrollWidth <= document.documentElement.clientWidth+1'),path
+                      page.screenshot(path=str(out/((path.strip('/').replace('/','-') or 'home')+'-'+str(width)+'.png')),full_page=True,timeout=45000)
+                      if path.startswith('/services/'):
+                          assert page.locator('link[rel=canonical]').get_attribute('href')==base+path
+                          assert page.locator('.service-journal a').count()>0,path
+                      print('PASS production',width,path,flush=True)
+                  ctx.close()
+              browser.close()
+          PY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: production-seo-evidence
+          path: production-evidence/
+          retention-days: 7
